@@ -71,15 +71,24 @@ async function decodificar(arquivo: File): Promise<ImageBitmap | HTMLImageElemen
   if (typeof createImageBitmap === "function") {
     try {
       const dim = await dimensoesPeloCabecalho(arquivo);
-      const maior = dim ? Math.max(dim.largura, dim.altura) : 0;
-      if (dim && maior > LADO_MAXIMO) {
-        const escala = LADO_MAXIMO / maior;
-        return await createImageBitmap(arquivo, {
-          imageOrientation: "from-image",
-          resizeQuality: "high",
-          resizeWidth: Math.round(dim.largura * escala),
-          resizeHeight: Math.round(dim.altura * escala),
-        });
+      if (dim) {
+        const maior = Math.max(dim.largura, dim.altura);
+        if (maior > LADO_MAXIMO) {
+          const escala = LADO_MAXIMO / maior;
+          return await createImageBitmap(arquivo, {
+            imageOrientation: "from-image",
+            resizeQuality: "high",
+            resizeWidth: Math.max(1, Math.round(dim.largura * escala)),
+            resizeHeight: Math.max(1, Math.round(dim.altura * escala)),
+          });
+        }
+        return await createImageBitmap(arquivo, { imageOrientation: "from-image" });
+      }
+      // Sem dimensões no cabeçalho: um arquivo grande quase sempre é uma foto de alta resolução. Limita o lado durante a
+      // decodificação (o navegador preserva a proporção quando só uma medida é dada) para não carregar a resolução cheia na
+      // memória — é o que evita o estouro em fotos grandes de celular. Arquivo pequeno decodifica normal (não reamplia).
+      if (arquivo.size > 2 * 1024 * 1024) {
+        return await createImageBitmap(arquivo, { imageOrientation: "from-image", resizeQuality: "high", resizeWidth: LADO_MAXIMO });
       }
       return await createImageBitmap(arquivo, { imageOrientation: "from-image" });
     } catch {
