@@ -24,9 +24,11 @@ interface Props {
   sistemasDisponiveis: Sistema[];
   /** Só na edição: sistemas que o cliente já tem. */
   sistemasAtuais?: { id: string; sistemaNome: string; estado: EstadoSistemaCliente; tenantId: string | null }[];
+  /** Só na edição e com o Superset configurado: como o cliente aparece no Superset (sem isso, o campo não aparece). */
+  nomesSuperset?: string[];
 }
 
-export function ClienteForm({ acao, cliente, sistemasDisponiveis, sistemasAtuais = [] }: Props) {
+export function ClienteForm({ acao, cliente, sistemasDisponiveis, sistemasAtuais = [], nomesSuperset }: Props) {
   const [state, action, pending] = useActionState(acao, {});
   const v = state.valores ?? cliente;
   const e = state.erros ?? {};
@@ -146,6 +148,34 @@ export function ClienteForm({ acao, cliente, sistemasDisponiveis, sistemasAtuais
           </Campo>
         </CardContent>
       </Card>
+
+      {nomesSuperset && (
+        <Card key={`superset-${JSON.stringify(state.valores ?? null)}`}>
+          <CardHeader>
+            <CardTitle>Painéis do Superset</CardTitle>
+            <CardDescription>
+              Os painéis (evidências, consultas…) abrem sempre filtrados por este cliente. Informe como ele aparece nos dados do Superset; sem isso, os painéis não
+              abrem para ele.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Campo
+              id="nomesSuperset"
+              label="Nomes no Superset"
+              erro={e.nomesSuperset}
+              dica="Exatamente como aparece na coluna do cliente dos painéis (maiúsculas, acentos e espaços contam; ex.: Mariana). Um por linha, se aparece de mais de um jeito; até 10."
+            >
+              <Textarea
+                id="nomesSuperset"
+                name="nomesSuperset"
+                rows={2}
+                defaultValue={(state.valores?.nomesSuperset ?? nomesSuperset).join("\n")}
+                aria-invalid={!!e.nomesSuperset}
+              />
+            </Campo>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex justify-end gap-2">
         <Button variant="outline" nativeButton={false} render={<Link href={edicao ? `/admin/clientes/${cliente.id}` : "/admin/clientes"} />}>

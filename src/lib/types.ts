@@ -249,10 +249,21 @@ export interface MudancaCampo {
   depois: string;
 }
 
+/** Painel do Superset embutido na Administração (ex.: Evidências, Consultas). */
+export interface PainelSuperset {
+  id: string;
+  nome: string;
+  /** Id do "Embed dashboard" no Superset (não é o número do painel). */
+  embedId: string;
+  /** Coluna que o filtro do cliente usa, como entra no SQL (ex.: `municipio`). */
+  colunaCliente: string;
+  ativo: boolean;
+}
+
 /** Tipos de coisa que a auditoria acompanha. */
 export type EntidadeAuditoria =
   | "cliente" | "estabelecimento" | "contrato" | "aprovador" | "tema" | "equipe"
-  | "participante" | "cronograma" | "relatorio" | "configuracao" | "visita";
+  | "participante" | "cronograma" | "relatorio" | "configuracao" | "visita" | "painel";
 
 /** Verbos registrados na auditoria. */
 export type AcaoAuditoria =

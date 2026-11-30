@@ -4,6 +4,8 @@ import { exigirAdministracao } from "@/lib/dal";
 import { PERMISSOES } from "@/lib/permissoes";
 import { buscarCliente, listarSistemasDoCliente } from "@/lib/repo/clientes";
 import { listarSistemas } from "@/lib/repo/sistemas";
+import { lerNomesSuperset } from "@/lib/repo/paineis";
+import { configSuperset } from "@/lib/superset";
 import { PageHeader } from "@/components/shell/placeholder";
 import { ClienteForm } from "../../cliente-form";
 import { editarCliente } from "../../actions";
@@ -21,7 +23,7 @@ export default function EditarClientePage({ params }: PageProps<"/admin/clientes
 
 async function Formulario({ params }: Pick<PageProps<"/admin/clientes/[id]/editar">, "params">) {
   const [{ id }] = await Promise.all([params, exigirAdministracao(PERMISSOES.clientesCadastrar)]);
-  const [cliente, atuais, ativos] = await Promise.all([buscarCliente(id), listarSistemasDoCliente(id), listarSistemas()]);
+  const [cliente, atuais, ativos, nomesSuperset] = await Promise.all([buscarCliente(id), listarSistemasDoCliente(id), listarSistemas(), lerNomesSuperset(id)]);
   if (!cliente) notFound();
   const jaTem = new Set(atuais.map((x) => x.sistema));
   return (
@@ -30,6 +32,7 @@ async function Formulario({ params }: Pick<PageProps<"/admin/clientes/[id]/edita
       cliente={cliente}
       sistemasAtuais={atuais}
       sistemasDisponiveis={ativos.filter((s) => !jaTem.has(s.codigo))}
+      nomesSuperset={configSuperset() ? nomesSuperset : undefined}
     />
   );
 }

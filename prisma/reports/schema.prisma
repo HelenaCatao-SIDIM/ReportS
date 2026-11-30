@@ -413,7 +413,7 @@ model Auditoria {
   em         DateTime
   autorId    BigInt   @map("autor_id")
   autorNome  String   @map("autor_nome")
-  /// Tipo da coisa alterada: cliente, estabelecimento, contrato, aprovador, tema, equipe, participante, cronograma, relatorio, configuracao, visita.
+  /// Tipo da coisa alterada: cliente, estabelecimento, contrato, aprovador, tema, equipe, participante, cronograma, relatorio, configuracao, visita, painel.
   entidade   String
   entidadeId String   @default("") @map("entidade_id")
   /// Nome legível da entidade no momento (ex.: nome do cliente), para a tela não precisar buscar.
@@ -426,6 +426,31 @@ model Auditoria {
   @@index([em])
   @@index([entidade, entidadeId])
   @@map("auditoria")
+}
+
+/// Painel do Superset embutido na Administração (ex.: Evidências, Consultas). O `embedId` é o id do "Embed dashboard" do Superset;
+/// `colunaCliente` é a coluna que o filtro de cada cliente usa (precisa ter o mesmo nome em todas as tabelas do painel).
+model PainelSuperset {
+  id            String   @id
+  nome          String   @unique
+  embedId       String   @unique @map("embed_id")
+  colunaCliente String   @map("coluna_cliente")
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now()) @map("criado_em")
+  atualizadoEm  DateTime @default(now()) @updatedAt @map("atualizado_em")
+
+  @@map("paineis_superset")
+}
+
+/// Como o cliente (da plataforma) aparece nos dados do Superset: os valores da coluna do cliente. Sem eles, os painéis não abrem
+/// para o cliente (nunca abrem sem filtro).
+model ClienteSuperset {
+  clienteId    BigInt   @id @map("cliente_id")
+  /// Lista de textos, exatamente como estão no Superset.
+  nomes        Json     @default("[]")
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
+
+  @@map("clientes_superset")
 }
 
 /// Configurações editadas na Administração (ex.: conexão com o n8n dos chamados de suporte). Valores secretos ficam cifrados.

@@ -12,6 +12,7 @@ export const PERMISSOES = {
   participantesRevisar: "reports.participantes.revisar",
   visitasGerenciar: "reports.visitas.gerenciar",
   relatoriosGerenciar: "reports.relatorios.gerenciar",
+  paineisVer: "reports.paineis.ver",
 } as const;
 
 export type CodigoPermissao = (typeof PERMISSOES)[keyof typeof PERMISSOES];
@@ -24,13 +25,14 @@ export interface PermissaoDoCatalogo {
 
 export const CATALOGO: PermissaoDoCatalogo[] = [
   { codigo: PERMISSOES.tecnico, grupo: "App do Técnico", descricao: "App do Técnico: check-in, visita, presenças, check-out e o próprio histórico." },
-  { codigo: PERMISSOES.clientesCadastrar, grupo: "Administração", descricao: "Criar cliente à mão; editar nome, CNPJ e nomes no SINC; estabelecimentos." },
+  { codigo: PERMISSOES.clientesCadastrar, grupo: "Administração", descricao: "Criar cliente à mão; editar nome, CNPJ, nomes no SINC e no Superset; estabelecimentos." },
   { codigo: PERMISSOES.contratosGerenciar, grupo: "Administração", descricao: "Contratos, tipo de comprovação, exigência de CPF e aprovadores; cadastro do cronograma de implantação." },
   { codigo: PERMISSOES.temasGerenciar, grupo: "Administração", descricao: "Temas das visitas e equipes com os temas mínimos." },
   { codigo: PERMISSOES.participantesGerenciar, grupo: "Administração", descricao: "Ver e editar participantes (CPF, CBO) e criar provisórios fora de uma visita." },
   { codigo: PERMISSOES.participantesRevisar, grupo: "Administração", descricao: "Lista de revisão: juntar e desfazer junções de participantes." },
   { codigo: PERMISSOES.visitasGerenciar, grupo: "Administração", descricao: "Ver todas as visitas, a auditoria, os logs de requisição e o cronograma de implantação; corrigir, encerrar e cancelar." },
-  { codigo: PERMISSOES.relatoriosGerenciar, grupo: "Administração", descricao: "Criar rascunho, emitir, reenviar e acompanhar relatórios." },
+  { codigo: PERMISSOES.relatoriosGerenciar, grupo: "Administração", descricao: "Criar rascunho, emitir, reenviar e acompanhar relatórios; Configurações (n8n e painéis do Superset)." },
+  { codigo: PERMISSOES.paineisVer, grupo: "Administração", descricao: "Ver os painéis do Superset de cada cliente (evidências, consultas…), ao vivo." },
 ];
 
 /** Qualquer permissão do ReportS além da do técnico dá acesso à Administração (que mostra só as telas permitidas). */
@@ -53,6 +55,7 @@ export const PERMISSOES_DA_TELA: Record<string, CodigoPermissao[]> = {
   "/admin/requisicoes": [PERMISSOES.visitasGerenciar],
   "/admin/relatorios": [PERMISSOES.relatoriosGerenciar],
   "/admin/emails": [PERMISSOES.relatoriosGerenciar],
+  "/admin/paineis": [PERMISSOES.paineisVer],
   "/admin/configuracoes": [PERMISSOES.relatoriosGerenciar],
 };
 

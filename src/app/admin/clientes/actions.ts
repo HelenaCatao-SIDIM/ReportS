@@ -9,6 +9,8 @@ import { cnpjValido, normalizar, soDigitos } from "@/lib/format";
 import * as repo from "@/lib/repo/clientes";
 import { listarSistemas } from "@/lib/repo/sistemas";
 import { mudancasDe, registrarAuditoria } from "@/lib/repo/auditoria";
+import { lerNomesSuperset, salvarNomesSuperset } from "@/lib/repo/paineis";
+import { limparNomesSuperset, MAX_NOMES_SUPERSET, MAX_TAMANHO_NOME_SUPERSET, nomeSupersetValido } from "@/lib/superset";
 
 // ---------- Cliente ----------
 
@@ -16,8 +18,8 @@ import { mudancasDe, registrarAuditoria } from "@/lib/repo/auditoria";
 const MAX_NOMES_FORTICS = 10;
 
 export interface ClienteFormState {
-  erros?: Partial<Record<"nome" | "cnpj" | "sistemas" | "nomesFortics", string>>;
-  valores?: { nome: string; cnpj: string; ativo: boolean; nomesFortics: string[]; sistemas: string[] };
+  erros?: Partial<Record<"nome" | "cnpj" | "sistemas" | "nomesFortics" | "nomesSuperset", string>>;
+  valores?: { nome: string; cnpj: string; ativo: boolean; nomesFortics: string[]; nomesSuperset: string[] | null; sistemas: string[] };
 }
 
 /** `nomesPadrao`: valor usado quando o campo não vem no formulário (ele só aparece com os chamados de suporte ligados). */
@@ -33,6 +35,8 @@ function lerCliente(fd: FormData, nomesPadrao: string[] = []) {
           .map((n) => n.replace(/\s+/g, " ").trim())
           .filter((n, i, todos) => n && todos.findIndex((x) => normalizar(x) === normalizar(n)) === i)
       : nomesPadrao,
+    // Como o cliente aparece nos dados do Superset. Null = o campo não veio (Superset não configurado): fica como está.
+    nomesSuperset: fd.has("nomesSuperset") ? limparNomesSuperset(String(fd.get("nomesSuperset") ?? "")) : null,
     sistemas: [...new Set(fd.getAll("sistemas").map(String))],
   };
 }
@@ -48,6 +52,10 @@ async function validarCliente(d: ReturnType<typeof lerCliente>, opcoes: { id?: s
   else if (await repo.cnpjEmUso(d.cnpj, opcoes.id)) erros.cnpj = "Já existe um cliente com este CNPJ.";
   if (d.nomesFortics.length > MAX_NOMES_FORTICS) erros.nomesFortics = `Informe no máximo ${MAX_NOMES_FORTICS} nomes.`;
   else if (d.nomesFortics.some((n) => n.length > 120)) erros.nomesFortics = "Cada nome pode ter até 120 caracteres.";
+  if (d.nomesSuperset && d.nomesSuperset.length > MAX_NOMES_SUPERSET) erros.nomesSuperset = `Informe no máximo ${MAX_NOMES_SUPERSET} nomes.`;
+  else if (d.nomesSuperset?.some((n) => !nomeSupersetValido(n))) {
+    erros.nomesSuperset = `Cada nome pode ter até ${MAX_TAMANHO_NOME_SUPERSET} caracteres, sem barra invertida (\\).`;
+  }
 
   if (opcoes.exigirSistema && d.sistemas.length === 0) erros.sistemas = "Escolha pelo menos um sistema do cliente.";
   const ativos = new Set((await listarSistemas()).map((s) => s.codigo));
@@ -88,8 +96,11 @@ export async function editarCliente(id: string, _: ClienteFormState, fd: FormDat
   if (d.sistemas.some((codigo) => jaTem.has(codigo))) erros.sistemas = "O cliente já tem um destes sistemas.";
   if (Object.keys(erros).length) return { erros, valores: d };
 
+  const nomesSupersetAntes = await lerNomesSuperset(id);
+  // Plataforma primeiro, depois o banco do ReportS (os nomes no Superset): se o segundo falhar, basta salvar de novo.
   await repo.atualizarCliente(id, { nome: d.nome, cnpj: d.cnpj, ativo: d.ativo, nomesFortics: d.nomesFortics });
   for (const codigo of d.sistemas) await repo.adicionarSistemaAoCliente(id, codigo);
+  if (d.nomesSuperset) await salvarNomesSuperset(id, d.nomesSuperset);
   await registrarAuditoria({
     autor: usuario, entidade: "cliente", entidadeId: id, rotulo: d.nome, acao: "editar",
     mudancas: mudancasDe([
@@ -97,10 +108,12 @@ export async function editarCliente(id: string, _: ClienteFormState, fd: FormDat
       { campo: "CNPJ", antes: atual.cnpj, depois: d.cnpj },
       { campo: "Ativo", antes: atual.ativo, depois: d.ativo },
       { campo: "Nomes no SINC (qtde)", antes: atual.nomesFortics.length, depois: d.nomesFortics.length },
+      ...(d.nomesSuperset ? [{ campo: "Nomes no Superset", antes: nomesSupersetAntes, depois: d.nomesSuperset }] : []),
       ...(d.sistemas.length ? [{ campo: "Sistemas adicionados (qtde)", antes: 0, depois: d.sistemas.length }] : []),
     ]),
   });
   revalidatePath("/admin/clientes");
+  revalidatePath("/admin/paineis");
   redirect(`/admin/clientes/${id}?ok=salvo`);
 }
 
