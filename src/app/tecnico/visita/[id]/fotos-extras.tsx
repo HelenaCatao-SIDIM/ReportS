@@ -6,10 +6,11 @@ import { Camera, ImageIcon, Loader2, Trash2 } from "lucide-react";
 import type { Foto } from "@/lib/types";
 import { comprimirImagem } from "@/lib/imagem";
 import { apagarFotoExtra, enviarFotoExtra } from "../actions";
+import { CameraNaPagina, temCameraNaPagina } from "@/components/tecnico/camera-na-pagina";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-/** Fotos extras da visita: câmera ou galeria (várias), comprimidas e enviadas uma a uma. */
+/** Fotos extras da visita: câmera (no Android, dentro da página) ou galeria (várias), comprimidas e enviadas uma a uma. */
 export function FotosExtras({ visitaId, fotos }: { visitaId: string; fotos: Foto[] }) {
   const camera = useRef<HTMLInputElement>(null);
   const galeria = useRef<HTMLInputElement>(null);
@@ -17,10 +18,20 @@ export function FotosExtras({ visitaId, fotos }: { visitaId: string; fotos: Foto
   const [falhas, setFalhas] = useState(0);
   const [removendo, setRemovendo] = useState<string | null>(null);
   const [, start] = useTransition();
+  const [cameraAberta, setCameraAberta] = useState(false);
 
-  async function enviar(e: React.ChangeEvent<HTMLInputElement>) {
+  function aoEscolher(e: React.ChangeEvent<HTMLInputElement>) {
     const arquivos = [...(e.target.files ?? [])];
     e.target.value = "";
+    void enviar(arquivos);
+  }
+
+  function abrirCamera() {
+    if (temCameraNaPagina()) setCameraAberta(true);
+    else camera.current?.click();
+  }
+
+  async function enviar(arquivos: File[]) {
     if (!arquivos.length) return;
     setFalhas(0);
     setFila({ feitas: 0, total: arquivos.length });
@@ -56,11 +67,24 @@ export function FotosExtras({ visitaId, fotos }: { visitaId: string; fotos: Foto
           <span className="text-xs text-muted-foreground">{fotos.length} {fotos.length === 1 ? "foto" : "fotos"}</span>
         </div>
 
-        <input ref={camera} type="file" accept="image/*" capture="environment" onChange={enviar} className="hidden" aria-label="Tirar foto extra" />
-        <input ref={galeria} type="file" accept="image/*" multiple onChange={enviar} className="hidden" aria-label="Escolher fotos da galeria" />
+        <input ref={camera} type="file" accept="image/*" capture="environment" onChange={aoEscolher} className="hidden" aria-label="Tirar foto extra" />
+        <input ref={galeria} type="file" accept="image/*" multiple onChange={aoEscolher} className="hidden" aria-label="Escolher fotos da galeria" />
+        {cameraAberta && (
+          <CameraNaPagina
+            onFoto={(foto) => {
+              setCameraAberta(false);
+              void enviar([foto]);
+            }}
+            onFechar={() => setCameraAberta(false)}
+            onUsarCameraDoAparelho={() => {
+              setCameraAberta(false);
+              camera.current?.click();
+            }}
+          />
+        )}
 
         <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="outline" className="h-11" disabled={!!fila} onClick={() => camera.current?.click()}>
+          <Button type="button" variant="outline" className="h-11" disabled={!!fila} onClick={abrirCamera}>
             <Camera />
             Câmera
           </Button>
