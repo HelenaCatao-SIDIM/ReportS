@@ -400,11 +400,12 @@ Onde: `src/lib/datas.ts`.
 ## Fotos e arquivos
 
 - O celular comprime cada foto antes de enviar: lado maior de até 1.600 px e cerca de 500 KB em JPEG.
+- **No Android, a foto é tirada dentro do próprio ReportS** (01/12/2026): no check-in, na entrada de uma visita conjunta e no botão "Câmera" das fotos extras, a câmera abre na própria tela, e o navegador pede a permissão de câmera uma vez. Assim o sistema não fecha o navegador enquanto a foto é tirada (o que fazia a foto se perder). Se a câmera não abrir ou a permissão for negada, o botão **"Câmera do celular"** usa o aplicativo de câmera, como antes. A câmera da tela não tem flash. No iPhone e no computador nada muda; o print da tela e a galeria também não.
 - O servidor aceita JPEG, PNG e WebP com até **1,5 MB** por arquivo. Cada envio de formulário tem limite de 4 MB.
 - Fotos, assinaturas e PDFs ficam no **disco do servidor** (`ARQUIVOS_DIR`, por ano e mês, fora da pasta pública); o banco guarda tipo, tamanho e caminho. O arquivo é gravado primeiro com um nome temporário.
 - Os arquivos do sistema (`/arquivos/<id>`) só abrem para quem está **logado**; o aprovador vê as fotos pelo link da versão.
 
-Onde: `src/lib/imagem.ts`, `src/lib/repo/arquivos.ts`, `src/app/arquivos/[id]/route.ts`, `next.config.ts`.
+Onde: `src/lib/imagem.ts`, `src/lib/camera.ts`, `src/components/tecnico/camera-na-pagina.tsx`, `src/lib/repo/arquivos.ts`, `src/app/arquivos/[id]/route.ts`, `next.config.ts`.
 
 ## Ainda não implementado
 
