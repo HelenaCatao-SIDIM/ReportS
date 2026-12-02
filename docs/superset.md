@@ -68,6 +68,23 @@ Crie **dois papéis**:
 | **ReportS Convidado** | `can read on Dashboard`, `can read on Chart`, `can read on CurrentUserRestApi`, `can log on Superset` | Quem abre um painel pelo ReportS. Não precisa de acesso a banco nem a dataset: o acesso de convidado já libera só as tabelas daquele painel, com o filtro do cliente. |
 | **ReportS Serviço** | `can grant guest token on SecurityRestApi`, `can read on SecurityRestApi` | O ReportS pedir os acessos de convidado. |
 
+Nas versões 5 e 6 do Superset, a tela de papéis mostra as permissões **sem o "on"** (ex.: `can read Dashboard`). A busca procura só por
+um pedaço: o nome do objeto (`SecurityRestApi`, `Dashboard`) ou o da permissão com sublinhados (`can_grant_guest_token`). Digitando a
+frase inteira, ela não acha nada. O que digitar:
+
+| Digite na busca | Escolha |
+|---|---|
+| `SecurityRestApi` | `can grant guest token SecurityRestApi` e `can read SecurityRestApi` |
+| `Dashboard` | `can read Dashboard` (só esse; não os que terminam em `FilterStateRestApi`, `PermalinkRestApi`…) |
+| `Chart` | `can read Chart` |
+| `CurrentUserRestApi` | `can read CurrentUserRestApi` |
+| `can_log` | `can log Superset` |
+
+Se nem `SecurityRestApi` aparece na busca, as permissões ainda não foram registradas no banco do Superset: rode `superset init` (no
+Docker, `docker compose exec superset superset init`; o nome do serviço pode ser outro) e reinicie o Superset. O `superset init` devolve
+os papéis prontos do Superset (Admin, Alpha, Gamma, sql_lab, Public) às permissões padrão; papéis criados por vocês, como os do ReportS,
+não mudam.
+
 Depois crie um **usuário** (Settings → List Users → +), por exemplo `reports`, com o papel **ReportS Serviço** e uma senha forte. Esse
 usuário não vê painéis; só pede os acessos. A senha vai para o servidor do ReportS (passo 2), **nunca** para o chat, e-mail ou Git.
 
