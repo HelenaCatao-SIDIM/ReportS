@@ -249,15 +249,23 @@ export interface MudancaCampo {
   depois: string;
 }
 
-/** Painel do Superset embutido na Administração (ex.: Evidências, Consultas). */
+/**
+ * Tipo de painel do Superset embutido na Administração (ex.: Evidências, Consultas). Cada cliente tem o próprio painel de cada
+ * tipo no Superset; o id de embed é do painel do cliente (ver PainelDoCliente).
+ */
 export interface PainelSuperset {
   id: string;
   nome: string;
-  /** Id do "Embed dashboard" no Superset (não é o número do painel). */
-  embedId: string;
-  /** Coluna que o filtro do cliente usa, como entra no SQL (ex.: `municipio`). */
-  colunaCliente: string;
   ativo: boolean;
+  /** Quantos clientes têm o painel deste tipo cadastrado. */
+  clientes: number;
+}
+
+/** O painel de um cliente: o id do "Embed dashboard" no Superset (um UUID, não o número do painel). */
+export interface PainelDoCliente {
+  painelId: string;
+  clienteId: string;
+  embedId: string;
 }
 
 /** Tipos de coisa que a auditoria acompanha. */

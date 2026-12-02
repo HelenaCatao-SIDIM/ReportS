@@ -4,7 +4,7 @@ import { BarChart3, TriangleAlert } from "lucide-react";
 import { exigirAdministracao } from "@/lib/dal";
 import { PERMISSOES } from "@/lib/permissoes";
 import { listarClientes } from "@/lib/repo/clientes";
-import { listarPaineis, nomesSupersetPorCliente } from "@/lib/repo/paineis";
+import { listarPaineis, listarPaineisDeClientes } from "@/lib/repo/paineis";
 import { faltaNaConfiguracao, supersetUrl } from "@/lib/superset";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/shell/placeholder";
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { PainelEmbutido } from "./painel-embutido";
 
 const TITULO = "Painéis";
-const DESCRICAO = "Painéis do Superset ao vivo, sempre filtrados pelo cliente escolhido.";
+const DESCRICAO = "Os painéis do Superset de cada cliente, ao vivo.";
 
 export default function PaineisPage({ searchParams }: PageProps<"/admin/paineis">) {
   return (
@@ -54,7 +54,7 @@ async function Conteudo({ searchParams }: Pick<PageProps<"/admin/paineis">, "sea
     );
   }
 
-  const [paineis, clientes, nomes] = await Promise.all([listarPaineis({ ativos: true }), listarClientes(), nomesSupersetPorCliente()]);
+  const [paineis, clientes, deClientes] = await Promise.all([listarPaineis({ ativos: true }), listarClientes(), listarPaineisDeClientes({ ativos: true })]);
   if (!paineis.length) {
     return (
       <Aviso>
@@ -74,10 +74,17 @@ async function Conteudo({ searchParams }: Pick<PageProps<"/admin/paineis">, "sea
     );
   }
 
+  // Cliente → tipo de painel → id de embed do painel daquele cliente.
+  const embeds = new Map<string, Map<string, string>>();
+  for (const p of deClientes) {
+    if (!embeds.has(p.clienteId)) embeds.set(p.clienteId, new Map());
+    embeds.get(p.clienteId)!.set(p.painelId, p.embedId);
+  }
   const ordenados = [...clientes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const cliente = ordenados.find((c) => c.id === str(sp.cliente));
-  const painel = paineis.find((p) => p.id === str(sp.painel)) ?? paineis[0];
-  const nomesDoCliente = cliente ? nomes.get(cliente.id) ?? [] : [];
+  const doCliente = cliente ? paineis.filter((p) => embeds.get(cliente.id)?.has(p.id)) : [];
+  const painel = doCliente.find((p) => p.id === str(sp.painel)) ?? doCliente[0];
+  const embedId = cliente && painel ? embeds.get(cliente.id)?.get(painel.id) : undefined;
 
   return (
     <div className="space-y-4">
@@ -91,13 +98,12 @@ async function Conteudo({ searchParams }: Pick<PageProps<"/admin/paineis">, "sea
             {ordenados.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nome}
-                {nomes.has(c.id) ? "" : " (sem nome no Superset)"}
+                {embeds.has(c.id) ? "" : " (sem painéis)"}
                 {c.ativo ? "" : " (inativo)"}
               </option>
             ))}
           </select>
         </label>
-        <input type="hidden" name="painel" value={painel.id} />
         <Button type="submit" variant="outline" className="h-9">
           Abrir
         </Button>
@@ -108,10 +114,25 @@ async function Conteudo({ searchParams }: Pick<PageProps<"/admin/paineis">, "sea
           <BarChart3 className="size-5 shrink-0" />
           Escolha um cliente para abrir os painéis dele: {paineis.map((p) => p.nome).join(", ")}.
         </div>
+      ) : !painel || !embedId ? (
+        <Aviso>
+          Nenhum painel do Superset cadastrado para {cliente.nome}.{" "}
+          {podeEditarCliente ? (
+            <>
+              Informe os ids em{" "}
+              <Link href={`/admin/clientes/${cliente.id}/editar`} className="font-medium underline">
+                Clientes → Editar → Painéis do Superset
+              </Link>
+              .
+            </>
+          ) : (
+            "Peça a quem cadastra clientes para informar os ids dos painéis dele."
+          )}
+        </Aviso>
       ) : (
         <>
           <nav className="flex flex-wrap gap-2" aria-label="Painéis">
-            {paineis.map((p) => (
+            {doCliente.map((p) => (
               <Button
                 key={p.id}
                 size="sm"
@@ -123,38 +144,14 @@ async function Conteudo({ searchParams }: Pick<PageProps<"/admin/paineis">, "sea
               </Button>
             ))}
           </nav>
-
-          {!nomesDoCliente.length ? (
-            <Aviso>
-              Ainda não sabemos como {cliente.nome} aparece nos dados do Superset, então os painéis não abrem para ele (nunca abrem sem o
-              filtro do cliente).{" "}
-              {podeEditarCliente ? (
-                <>
-                  Informe em{" "}
-                  <Link href={`/admin/clientes/${cliente.id}/editar`} className="font-medium underline">
-                    Clientes → Editar → Nomes no Superset
-                  </Link>
-                  .
-                </>
-              ) : (
-                "Peça a quem cadastra clientes para informar os nomes no Superset."
-              )}
-            </Aviso>
-          ) : (
-            <>
-              <p className="text-xs text-muted-foreground">
-                Filtro do cliente: {painel.colunaCliente} = {nomesDoCliente.join(" ou ")}
-              </p>
-              <PainelEmbutido
-                key={`${painel.id}-${cliente.id}`}
-                painelId={painel.id}
-                clienteId={cliente.id}
-                embedId={painel.embedId}
-                supersetUrl={url}
-                titulo={`${painel.nome} — ${cliente.nome}`}
-              />
-            </>
-          )}
+          <PainelEmbutido
+            key={`${painel.id}-${cliente.id}`}
+            painelId={painel.id}
+            clienteId={cliente.id}
+            embedId={embedId}
+            supersetUrl={url}
+            titulo={`${painel.nome} — ${cliente.nome}`}
+          />
         </>
       )}
     </div>

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BarChart3, CheckCircle2, FileSignature, Pencil, Plus } from "lucide-react";
 import { buscarCliente, listarSistemasDoCliente, listarUnidades } from "@/lib/repo/clientes";
 import { listarContratosDoCliente } from "@/lib/repo/contratos";
-import { lerNomesSuperset } from "@/lib/repo/paineis";
+import { embedsDoCliente, listarPaineis } from "@/lib/repo/paineis";
 import { configSuperset } from "@/lib/superset";
 import { ROTULO_ESTADO, rotuloNivel } from "@/lib/contratos";
 import { formatarCnpj } from "@/lib/format";
@@ -51,13 +51,15 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/cliente
   // O cliente é visto por quem cadastra clientes ou gerencia contratos; cada botão segue a sua permissão.
   const podeCadastrar = usuario.permissoes.includes(PERMISSOES.clientesCadastrar);
   const podeContratos = usuario.permissoes.includes(PERMISSOES.contratosGerenciar);
-  const [cliente, unidades, sistemas, contratos, nomesSuperset] = await Promise.all([
+  const [cliente, unidades, sistemas, contratos, paineis, embeds] = await Promise.all([
     buscarCliente(id),
     listarUnidades(id),
     listarSistemasDoCliente(id),
     listarContratosDoCliente(id),
-    lerNomesSuperset(id),
+    listarPaineis({ ativos: true }),
+    embedsDoCliente(id),
   ]);
+  const paineisDoCliente = paineis.filter((p) => embeds[p.id]).map((p) => p.nome);
   // Painéis do Superset: só com a conexão configurada no servidor.
   const superset = !!configSuperset();
   const podePaineis = superset && usuario.permissoes.includes(PERMISSOES.paineisVer);
@@ -76,11 +78,11 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/cliente
             {cliente.cnpj ? `CNPJ ${formatarCnpj(cliente.cnpj)}` : "CNPJ pendente"} · {cliente.origem === "sinc" ? "veio do SINC" : "criado no ReportS"}
             {" "}
             · Outros nomes nos atendimentos: {cliente.nomesFortics.length ? cliente.nomesFortics.join(" · ") : "nenhum (busca pelo nome do cliente)"}
-            {superset && <> · Nomes no Superset: {nomesSuperset.length ? nomesSuperset.join(" · ") : "não informado (os painéis não abrem)"}</>}
+            {superset && paineis.length > 0 && <> · Painéis do Superset: {paineisDoCliente.length ? paineisDoCliente.join(" · ") : "nenhum cadastrado"}</>}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {podePaineis && nomesSuperset.length > 0 && (
+          {podePaineis && paineisDoCliente.length > 0 && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/admin/paineis?cliente=${id}`} />}>
               <BarChart3 />
               Ver painéis

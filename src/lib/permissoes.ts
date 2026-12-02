@@ -25,7 +25,7 @@ export interface PermissaoDoCatalogo {
 
 export const CATALOGO: PermissaoDoCatalogo[] = [
   { codigo: PERMISSOES.tecnico, grupo: "App do Técnico", descricao: "App do Técnico: check-in, visita, presenças, check-out e o próprio histórico." },
-  { codigo: PERMISSOES.clientesCadastrar, grupo: "Administração", descricao: "Criar cliente à mão; editar nome, CNPJ, nomes no SINC e no Superset; estabelecimentos." },
+  { codigo: PERMISSOES.clientesCadastrar, grupo: "Administração", descricao: "Criar cliente à mão; editar nome, CNPJ, nomes no SINC e os painéis do Superset; estabelecimentos." },
   { codigo: PERMISSOES.contratosGerenciar, grupo: "Administração", descricao: "Contratos, tipo de comprovação, exigência de CPF e aprovadores; cadastro do cronograma de implantação." },
   { codigo: PERMISSOES.temasGerenciar, grupo: "Administração", descricao: "Temas das visitas e equipes com os temas mínimos." },
   { codigo: PERMISSOES.participantesGerenciar, grupo: "Administração", descricao: "Ver e editar participantes (CPF, CBO) e criar provisórios fora de uma visita." },

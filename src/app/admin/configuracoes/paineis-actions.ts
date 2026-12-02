@@ -4,55 +4,46 @@ import { revalidatePath } from "next/cache";
 import { exigirPermissaoAcao } from "@/lib/dal";
 import { PERMISSOES } from "@/lib/permissoes";
 import { mudancasDe, registrarAuditoria } from "@/lib/repo/auditoria";
-import { atualizarPainel, buscarPainel, criarPainel, definirPainelAtivo, listarPaineis, painelRepetido } from "@/lib/repo/paineis";
-import { colunaValida, embedIdValido, testarConexaoSuperset } from "@/lib/superset";
+import { listarClientes } from "@/lib/repo/clientes";
+import { buscarPainel, criarPainel, definirPainelAtivo, listarPaineis, listarPaineisDeClientes, nomeDePainelEmUso, renomearPainel } from "@/lib/repo/paineis";
+import { testarConexaoSuperset } from "@/lib/superset";
 
 /*
- * Cadastro dos painéis do Superset (Configurações). Quem gerencia os relatórios cadastra; quem tem `reports.paineis.ver` vê.
+ * Tipos de painel do Superset (Configurações). Quem gerencia os relatórios cadastra os tipos (Evidências, Consultas…); o id do painel
+ * de cada cliente fica no cadastro do cliente; quem tem `reports.paineis.ver` vê.
  */
 
 export interface PainelFormState {
   ok?: boolean;
-  erros?: Partial<Record<"nome" | "embedId" | "colunaCliente" | "geral", string>>;
-  valores?: { nome: string; embedId: string; colunaCliente: string };
+  erros?: Partial<Record<"nome" | "geral", string>>;
+  valores?: { nome: string };
 }
 
-/** Cria (painelId null) ou edita um painel. */
+/** Cria (painelId null) ou renomeia um tipo de painel. */
 export async function salvarPainel(painelId: string | null, _: PainelFormState, fd: FormData): Promise<PainelFormState> {
   const usuario = await exigirPermissaoAcao(PERMISSOES.relatoriosGerenciar);
-  const d = {
-    nome: String(fd.get("nome") ?? "").replace(/\s+/g, " ").trim(),
-    embedId: String(fd.get("embedId") ?? "").trim().toLowerCase(),
-    colunaCliente: String(fd.get("colunaCliente") ?? "").trim(),
-  };
+  const nome = String(fd.get("nome") ?? "").replace(/\s+/g, " ").trim();
 
-  const erros: NonNullable<PainelFormState["erros"]> = {};
-  if (d.nome.length < 2) erros.nome = "Informe o nome do painel (ex.: Evidências).";
-  else if (d.nome.length > 60) erros.nome = "Use até 60 caracteres.";
-  if (!embedIdValido(d.embedId)) erros.embedId = "Cole o id que aparece em “Embed dashboard” no Superset (formato 8-4-4-4-12, com hífens).";
-  if (!colunaValida(d.colunaCliente)) {
-    erros.colunaCliente = "Use o nome da coluna como está no Superset: letras sem acento, números e _ (ex.: municipio); com maiúsculas, acento ou espaço, entre aspas duplas (ex.: \"Município\").";
-  }
-  if (!Object.keys(erros).length) {
-    const repetido = await painelRepetido(d, painelId ?? undefined);
-    if (repetido === "nome") erros.nome = "Já existe um painel com este nome.";
-    if (repetido === "embedId") erros.embedId = "Este id de embed já está em outro painel.";
-  }
-  if (Object.keys(erros).length) return { erros, valores: d };
+  let erro: string | undefined;
+  if (nome.length < 2) erro = "Informe o nome do painel (ex.: Evidências).";
+  else if (nome.length > 60) erro = "Use até 60 caracteres.";
+  else if (await nomeDePainelEmUso(nome, painelId ?? undefined)) erro = "Já existe um painel com este nome.";
+  if (erro) return { erros: { nome: erro }, valores: { nome } };
 
-  const campos = (antes: typeof d | null) => [
-    { campo: "Nome", antes: antes?.nome, depois: d.nome },
-    { campo: "Id de embed", antes: antes?.embedId, depois: d.embedId },
-    { campo: "Coluna do cliente", antes: antes?.colunaCliente, depois: d.colunaCliente },
-  ];
   if (painelId) {
     const antes = await buscarPainel(painelId);
-    if (!antes) return { erros: { geral: "Painel não encontrado." }, valores: d };
-    await atualizarPainel(painelId, d);
-    await registrarAuditoria({ autor: usuario, entidade: "painel", entidadeId: painelId, rotulo: d.nome, acao: "editar", mudancas: mudancasDe(campos(antes)) });
+    if (!antes) return { erros: { geral: "Painel não encontrado." }, valores: { nome } };
+    await renomearPainel(painelId, nome);
+    await registrarAuditoria({
+      autor: usuario, entidade: "painel", entidadeId: painelId, rotulo: nome, acao: "editar",
+      mudancas: mudancasDe([{ campo: "Nome", antes: antes.nome, depois: nome }]),
+    });
   } else {
-    const p = await criarPainel(d);
-    await registrarAuditoria({ autor: usuario, entidade: "painel", entidadeId: p.id, rotulo: d.nome, acao: "criar", mudancas: mudancasDe(campos(null)) });
+    const p = await criarPainel(nome);
+    await registrarAuditoria({
+      autor: usuario, entidade: "painel", entidadeId: p.id, rotulo: nome, acao: "criar",
+      mudancas: mudancasDe([{ campo: "Nome", antes: undefined, depois: nome }]),
+    });
   }
   revalidatePath("/admin/configuracoes");
   revalidatePath("/admin/paineis");
@@ -71,20 +62,29 @@ export async function alternarPainel(id: string, ativo: boolean) {
 
 export interface TesteSupersetState {
   conexao?: { ok: boolean; texto: string };
-  paineis?: { nome: string; ok: boolean; texto: string }[];
+  /** Resumo dos painéis dos clientes conferidos. */
+  paineis?: { total: number; ok: number };
+  /** Só os painéis com problema: "Evidências — Mariana: motivo". */
+  problemas?: string[];
 }
 
-/** Entra no Superset com o usuário de serviço e confere se cada painel ativo pode ser embutido. */
+/** Entra no Superset com o usuário de serviço e confere se o painel de cada cliente (dos tipos ativos) pode ser embutido. */
 export async function testarSuperset(): Promise<TesteSupersetState> {
   await exigirPermissaoAcao(PERMISSOES.relatoriosGerenciar);
-  const paineis = await listarPaineis({ ativos: true });
-  const r = await testarConexaoSuperset(paineis.map((p) => p.embedId));
+  const [paineis, deClientes, clientes] = await Promise.all([listarPaineis({ ativos: true }), listarPaineisDeClientes({ ativos: true }), listarClientes()]);
+  const r = await testarConexaoSuperset([...new Set(deClientes.map((p) => p.embedId))]);
   if (!r.conexao.ok) return { conexao: { ok: false, texto: r.conexao.erro } };
+
+  const nomePainel = new Map(paineis.map((p) => [p.id, p.nome]));
+  const nomeCliente = new Map(clientes.map((c) => [c.id, c.nome]));
+  const problemas = deClientes
+    .map((p) => ({ p, t: r.paineis[p.embedId] }))
+    .filter(({ t }) => !t?.ok)
+    .map(({ p, t }) => `${nomePainel.get(p.painelId) ?? "Painel"} — ${nomeCliente.get(p.clienteId) ?? `cliente ${p.clienteId}`}: ${t && !t.ok ? t.erro : "não testado."}`)
+    .sort((a, b) => a.localeCompare(b, "pt-BR"));
   return {
     conexao: { ok: true, texto: "Conexão funcionando: o ReportS entrou no Superset com o usuário de serviço." },
-    paineis: paineis.map((p) => {
-      const t = r.paineis[p.embedId];
-      return { nome: p.nome, ok: !!t?.ok, texto: t?.ok ? "Pode ser embutido." : t && !t.ok ? t.erro : "Não testado." };
-    }),
+    paineis: { total: deClientes.length, ok: deClientes.length - problemas.length },
+    problemas,
   };
 }

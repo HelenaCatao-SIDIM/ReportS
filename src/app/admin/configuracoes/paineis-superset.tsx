@@ -32,19 +32,8 @@ function PainelForm({ painel, onSalvo }: { painel?: PainelSuperset; onSalvo: () 
           <AlertDescription>{e.geral}</AlertDescription>
         </Alert>
       )}
-      <Campo id="p-nome" label="Nome do painel" erro={e.nome} dica="Como aparece na tela Painéis (ex.: Evidências, Consultas).">
+      <Campo id="p-nome" label="Nome do painel" erro={e.nome} dica="Como aparece na tela Painéis e no cadastro do cliente (ex.: Evidências, Consultas).">
         <Input id="p-nome" name="nome" defaultValue={v?.nome} className="h-9" aria-invalid={!!e.nome} />
-      </Campo>
-      <Campo id="p-embed" label="Id de embed" erro={e.embedId} dica="No Superset: abra o painel → ⋯ → Embed dashboard → copie o id mostrado ali.">
-        <Input id="p-embed" name="embedId" defaultValue={v?.embedId} placeholder="a02a6290-8831-4237-a405-aa306a97e25d" className="h-9 font-mono text-xs" autoComplete="off" aria-invalid={!!e.embedId} />
-      </Campo>
-      <Campo
-        id="p-coluna"
-        label="Coluna do cliente"
-        erro={e.colunaCliente}
-        dica="Coluna que diz de qual cliente é cada linha, com o mesmo nome em todas as tabelas do painel (ex.: municipio). O filtro do cliente usa esta coluna."
-      >
-        <Input id="p-coluna" name="colunaCliente" defaultValue={v?.colunaCliente} placeholder="municipio" className="h-9 font-mono text-xs" autoComplete="off" aria-invalid={!!e.colunaCliente} />
       </Campo>
       <DialogFooter>
         <Button type="submit" disabled={pending}>
@@ -74,7 +63,7 @@ function PainelDialogo({ painel }: { painel?: PainelSuperset }) {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{painel ? "Editar painel" : "Novo painel do Superset"}</DialogTitle>
-            <DialogDescription>O painel abre na tela Painéis, sempre filtrado pelo cliente escolhido.</DialogDescription>
+            <DialogDescription>Cada cliente tem o próprio painel deste tipo no Superset; o id dele é informado no cadastro do cliente.</DialogDescription>
           </DialogHeader>
           {/* Remonta a cada abertura para começar sem erros antigos */}
           {aberto && <PainelForm painel={painel} onSalvo={() => setAberto(false)} />}
@@ -107,8 +96,9 @@ export function PaineisSuperset({ falta, url, paineis }: { falta: string[]; url:
       <CardHeader>
         <CardTitle>Painéis do Superset</CardTitle>
         <CardDescription>
-          Painéis do Superset (evidências, consultas…) abertos dentro do ReportS, na tela Painéis, sempre filtrados pelo cliente. O endereço, o usuário e a senha
-          do Superset ficam no servidor do ReportS (.env.local); o passo a passo está em docs/superset.md.
+          Painéis do Superset (evidências, consultas…) abertos dentro do ReportS, na tela Painéis. Aqui ficam os tipos de painel; o id do painel de cada
+          cliente fica em Clientes → Editar. O endereço, o usuário e a senha do Superset ficam no servidor do ReportS (.env.local); o passo a passo está
+          em docs/superset.md.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -124,14 +114,21 @@ export function PaineisSuperset({ falta, url, paineis }: { falta: string[]; url:
         )}
 
         {teste?.conexao && (
-          <Resultado ok={teste.conexao.ok}>
+          <Resultado ok={teste.conexao.ok && !teste.problemas?.length}>
             {teste.conexao.texto}
-            {teste.paineis && teste.paineis.length > 0 && (
-              <ul className="mt-1 list-disc pl-4">
-                {teste.paineis.map((p) => (
-                  <li key={p.nome}>
-                    {p.nome}: {p.texto}
-                  </li>
+            {teste.paineis && (
+              <p className="mt-1">
+                {teste.paineis.total === 0
+                  ? "Nenhum cliente com painel cadastrado ainda."
+                  : teste.paineis.ok === teste.paineis.total
+                    ? `Painéis dos clientes: os ${teste.paineis.total} podem ser embutidos.`
+                    : `Painéis dos clientes: ${teste.paineis.ok} de ${teste.paineis.total} podem ser embutidos. Com problema:`}
+              </p>
+            )}
+            {teste.problemas && teste.problemas.length > 0 && (
+              <ul className="mt-1 list-disc pl-4 text-destructive">
+                {teste.problemas.map((p) => (
+                  <li key={p}>{p}</li>
                 ))}
               </ul>
             )}
@@ -143,8 +140,7 @@ export function PaineisSuperset({ falta, url, paineis }: { falta: string[]; url:
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Painel</TableHead>
-                <TableHead>Id de embed</TableHead>
-                <TableHead>Coluna do cliente</TableHead>
+                <TableHead>Clientes com o painel</TableHead>
                 <TableHead>Situação</TableHead>
                 <TableHead className="pr-4 text-right">Ações</TableHead>
               </TableRow>
@@ -152,7 +148,7 @@ export function PaineisSuperset({ falta, url, paineis }: { falta: string[]; url:
             <TableBody>
               {paineis.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
                     Nenhum painel cadastrado.
                   </TableCell>
                 </TableRow>
@@ -160,8 +156,7 @@ export function PaineisSuperset({ falta, url, paineis }: { falta: string[]; url:
               {paineis.map((p) => (
                 <TableRow key={p.id} className={cn(!p.ativo && "text-muted-foreground")}>
                   <TableCell className="pl-4 font-medium">{p.nome}</TableCell>
-                  <TableCell className="font-mono text-xs">{p.embedId}</TableCell>
-                  <TableCell className="font-mono text-xs">{p.colunaCliente}</TableCell>
+                  <TableCell>{p.clientes}</TableCell>
                   <TableCell>
                     <Badge variant={p.ativo ? "outline" : "destructive"}>{p.ativo ? "Ativo" : "Inativo"}</Badge>
                   </TableCell>

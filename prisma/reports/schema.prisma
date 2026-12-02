@@ -428,29 +428,31 @@ model Auditoria {
   @@map("auditoria")
 }
 
-/// Painel do Superset embutido na Administração (ex.: Evidências, Consultas). O `embedId` é o id do "Embed dashboard" do Superset;
-/// `colunaCliente` é a coluna que o filtro de cada cliente usa (precisa ter o mesmo nome em todas as tabelas do painel).
+/// Tipo de painel do Superset embutido na Administração (ex.: Evidências, Consultas). Cada cliente tem o próprio painel de cada tipo
+/// no Superset (o banco de cada cliente é separado); o id de embed do painel de cada cliente fica em PainelCliente.
 model PainelSuperset {
-  id            String   @id
-  nome          String   @unique
-  embedId       String   @unique @map("embed_id")
-  colunaCliente String   @map("coluna_cliente")
-  ativo         Boolean  @default(true)
-  criadoEm      DateTime @default(now()) @map("criado_em")
-  atualizadoEm  DateTime @default(now()) @updatedAt @map("atualizado_em")
+  id           String          @id
+  nome         String          @unique
+  ativo        Boolean         @default(true)
+  criadoEm     DateTime        @default(now()) @map("criado_em")
+  atualizadoEm DateTime        @default(now()) @updatedAt @map("atualizado_em")
+  clientes     PainelCliente[]
 
   @@map("paineis_superset")
 }
 
-/// Como o cliente (da plataforma) aparece nos dados do Superset: os valores da coluna do cliente. Sem eles, os painéis não abrem
-/// para o cliente (nunca abrem sem filtro).
-model ClienteSuperset {
-  clienteId    BigInt   @id @map("cliente_id")
-  /// Lista de textos, exatamente como estão no Superset.
-  nomes        Json     @default("[]")
-  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
+/// O painel de um cliente no Superset: o id do "Embed dashboard" do painel daquele cliente. O cliente fica no banco da plataforma
+/// (sem chave estrangeira). Um id de embed serve a um cliente só, para nunca abrir o painel de um cliente no de outro.
+model PainelCliente {
+  painelId     String         @map("painel_id")
+  clienteId    BigInt         @map("cliente_id")
+  embedId      String         @unique @map("embed_id")
+  atualizadoEm DateTime       @default(now()) @updatedAt @map("atualizado_em")
+  painel       PainelSuperset @relation(fields: [painelId], references: [id], onDelete: Cascade)
 
-  @@map("clientes_superset")
+  @@id([painelId, clienteId])
+  @@index([clienteId])
+  @@map("paineis_clientes")
 }
 
 /// Configurações editadas na Administração (ex.: conexão com o n8n dos chamados de suporte). Valores secretos ficam cifrados.

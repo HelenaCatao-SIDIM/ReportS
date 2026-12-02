@@ -2,51 +2,9 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import {
-  clausulaDoCliente,
-  colunaValida,
-  configSuperset,
-  embedIdValido,
-  esquecerSessaoSuperset,
-  faltaNaConfiguracao,
-  limparNomesSuperset,
-  nomeSupersetValido,
-  pedirTokenConvidado,
-  testarConexaoSuperset,
-} from "@/lib/superset";
+import { configSuperset, embedIdValido, esquecerSessaoSuperset, faltaNaConfiguracao, pedirTokenConvidado, testarConexaoSuperset } from "@/lib/superset";
 
-// ---------- Filtro do cliente ----------
-
-test("coluna do cliente: nome simples ou entre aspas duplas; nada que mude o SQL", () => {
-  for (const ok of ["municipio", "cod_ibge", "_x1", '"Município"', '"Nome do cliente"']) assert.ok(colunaValida(ok), ok);
-  for (const ruim of ["", "1coluna", "municipio;drop", "municipio or 1=1", "t.municipio", '"a"b"', "`municipio`", "municipio--", '""']) {
-    assert.ok(!colunaValida(ruim), ruim);
-  }
-});
-
-test("a cláusula do cliente escapa aspas simples e aceita mais de um nome", () => {
-  assert.equal(clausulaDoCliente("municipio", ["Mariana"]), "municipio = 'Mariana'");
-  assert.equal(clausulaDoCliente("municipio", ["São Gonçalo do Pará", "S. G. do Pará"]), "municipio IN ('São Gonçalo do Pará', 'S. G. do Pará')");
-  assert.equal(clausulaDoCliente("municipio", ["Pau D'Alho"]), "municipio = 'Pau D''Alho'");
-  assert.equal(clausulaDoCliente("municipio", ["x' OR '1'='1"]), "municipio = 'x'' OR ''1''=''1'", "a aspa não fecha o texto");
-  assert.equal(clausulaDoCliente('"Município"', ["Mariana"]), `"Município" = 'Mariana'`);
-});
-
-test("sem nome, com nome inválido ou coluna inválida, não há cláusula (o painel não abre sem filtro)", () => {
-  assert.equal(clausulaDoCliente("municipio", []), null);
-  assert.equal(clausulaDoCliente("municipio", ["Mari\\ana"]), null, "barra invertida é escape em alguns bancos");
-  assert.equal(clausulaDoCliente("municipio", ["Mariana\n"]), null);
-  assert.equal(clausulaDoCliente("municipio", ["x".repeat(121)]), null);
-  assert.equal(clausulaDoCliente("municipio", Array.from({ length: 11 }, (_, i) => `M${i}`)), null);
-  assert.equal(clausulaDoCliente("municipio or 1=1", ["Mariana"]), null);
-  assert.ok(nomeSupersetValido("Araújos"));
-  assert.ok(!nomeSupersetValido(""));
-});
-
-test("os nomes digitados (um por linha) perdem espaços extras e repetidos", () => {
-  assert.deepEqual(limparNomesSuperset("  Mariana \r\n\nMariana\nSão  Gonçalo do Pará\n"), ["Mariana", "São Gonçalo do Pará"]);
-  assert.deepEqual(limparNomesSuperset(""), []);
-});
+// ---------- Id de embed ----------
 
 test("id de embed é o UUID do Embed dashboard, não o número do painel", () => {
   assert.ok(embedIdValido("a02a6290-8831-4237-a405-aa306a97e25d"));
@@ -121,9 +79,9 @@ beforeEach(() => {
 
 const cfg = () => ({ url, usuario: "reports", senha: "certa", provedor: "db" });
 const pedir = (embedId = "a02a6290-8831-4237-a405-aa306a97e25d") =>
-  pedirTokenConvidado({ embedId, clausula: "municipio = 'Mariana'", espectador: { id: "7", nome: "Helena Maciel Catão" } }, cfg());
+  pedirTokenConvidado({ embedId, espectador: { id: "7", nome: "Helena Maciel Catão" } }, cfg());
 
-test("entra, pega o CSRF com o cookie de sessão e pede o acesso de convidado com o filtro do cliente", async () => {
+test("entra, pega o CSRF com o cookie de sessão e pede o acesso de convidado só para o painel do cliente", async () => {
   assert.equal(await pedir(), "convidado-1");
   assert.deepEqual(pedidos.map((p) => `${p.metodo} ${p.caminho}`), ["POST /api/v1/security/login", "GET /api/v1/security/csrf_token/", "POST /api/v1/security/guest_token/"]);
   assert.deepEqual(pedidos[0].corpo, { username: "reports", password: "certa", provider: "db", refresh: false });
@@ -134,7 +92,7 @@ test("entra, pega o CSRF com o cookie de sessão e pede o acesso de convidado co
   assert.deepEqual(convite.corpo, {
     user: { username: "reports-7", first_name: "Helena", last_name: "Maciel Catão" },
     resources: [{ type: "dashboard", id: "a02a6290-8831-4237-a405-aa306a97e25d" }],
-    rls: [{ clause: "municipio = 'Mariana'" }],
+    rls: [],
   });
 });
 
@@ -154,7 +112,7 @@ test("sessão vencida (401) ou CSRF recusado: entra de novo uma vez", async () =
 });
 
 test("erros do Superset viram mensagens para a tela, sem a senha", async () => {
-  await assert.rejects(pedirTokenConvidado({ embedId: "x", clausula: "1 = 0", espectador: { id: "1", nome: "A" } }, { ...cfg(), senha: "errada" }), /recusou o usuário e a senha/);
+  await assert.rejects(pedirTokenConvidado({ embedId: "x", espectador: { id: "1", nome: "A" } }, { ...cfg(), senha: "errada" }), /recusou o usuário e a senha/);
   respostas["/api/v1/security/guest_token/"] = () => ({ status: 403, corpo: { message: "Forbidden" } });
   await assert.rejects(pedir(), /can grant guest token/);
   esquecerSessaoSuperset();
@@ -163,23 +121,25 @@ test("erros do Superset viram mensagens para a tela, sem a senha", async () => {
   respostas["/api/v1/security/csrf_token/"] = () => ({ status: 403, corpo: { message: "Forbidden" } });
   esquecerSessaoSuperset();
   await assert.rejects(pedir(), /erro 403 ao pedir o token CSRF/);
-  await assert.rejects(pedirTokenConvidado({ embedId: "x", clausula: "1 = 0", espectador: { id: "1", nome: "A" } }, null), /não está configurada/);
+  await assert.rejects(pedirTokenConvidado({ embedId: "x", espectador: { id: "1", nome: "A" } }, null), /não está configurada/);
   for (const p of pedidos) assert.ok(!JSON.stringify(p.cabecalhos).includes("certa"), "a senha só vai no corpo do login");
 });
 
 test("Superset fora do ar: mensagem clara", async () => {
-  await assert.rejects(pedirTokenConvidado({ embedId: "x", clausula: "1 = 0", espectador: { id: "1", nome: "A" } }, { ...cfg(), url: "http://127.0.0.1:9" }), /Não foi possível falar com o Superset/);
+  await assert.rejects(pedirTokenConvidado({ embedId: "x", espectador: { id: "1", nome: "A" } }, { ...cfg(), url: "http://127.0.0.1:9" }), /Não foi possível falar com o Superset/);
 });
 
-test("teste de conexão: entra de novo e confere cada painel com um filtro que não traz nada", async () => {
+test("teste de conexão: entra de novo e confere cada painel, com um filtro que não traz nada", async () => {
   respostas["/api/v1/security/guest_token/"] = (p) => {
     const id = (p.corpo as { resources: { id: string }[] }).resources[0].id;
     assert.deepEqual((p.corpo as { rls: unknown }).rls, [{ clause: "1 = 0" }]);
     return id === "bom" ? { status: 200, corpo: { token: "t" } } : { status: 400, corpo: { message: "not found" } };
   };
-  const r = await testarConexaoSuperset(["bom", "ruim"], cfg());
+  const ids = ["bom", "ruim", ...Array.from({ length: 7 }, (_, i) => `ruim-${i}`)];
+  const r = await testarConexaoSuperset(ids, cfg());
   assert.deepEqual(r.conexao, { ok: true });
   assert.deepEqual(r.paineis.bom, { ok: true });
   assert.equal(r.paineis.ruim.ok, false);
+  assert.deepEqual(Object.keys(r.paineis).sort(), [...ids].sort(), "confere todos os painéis, quatro por vez");
   assert.equal((await testarConexaoSuperset([], { ...cfg(), senha: "errada" })).conexao.ok, false);
 });

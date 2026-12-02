@@ -24,13 +24,13 @@ As regras com código `RN-PL-xx` são da Plataforma SIDIM e estão na Especifica
 | Permissão | O que libera |
 |---|---|
 | `reports.tecnico` | App do Técnico: check-in, visita, presenças, check-out e o próprio histórico |
-| `reports.clientes.cadastrar` | Criar cliente à mão; editar nome, CNPJ, nomes no Fortics e nomes no Superset; estabelecimentos |
+| `reports.clientes.cadastrar` | Criar cliente à mão; editar nome, CNPJ, nomes no Fortics e os painéis do Superset do cliente; estabelecimentos |
 | `reports.contratos.gerenciar` | Contratos, tipo de comprovação, exigência de CPF e aprovadores; cadastro do cronograma de implantação |
 | `reports.temas.gerenciar` | Temas das visitas e equipes com os temas mínimos |
 | `reports.participantes.gerenciar` | Ver e editar participantes (CPF, CBO) e criar provisórios fora de uma visita |
 | `reports.participantes.revisar` | Reservada para a junção de participantes (Fase 5); ainda sem tela |
 | `reports.visitas.gerenciar` | Ver todas as visitas, a auditoria e o cronograma de implantação; corrigir, encerrar, cancelar e excluir |
-| `reports.relatorios.gerenciar` | Criar rascunho, emitir, reenviar e acompanhar relatórios, a Caixa de saída de e-mails e as Configurações (n8n e cadastro dos painéis do Superset) |
+| `reports.relatorios.gerenciar` | Criar rascunho, emitir, reenviar e acompanhar relatórios, a Caixa de saída de e-mails e as Configurações (n8n e tipos de painel do Superset) |
 | `reports.paineis.ver` | Tela Painéis: os painéis do Superset de cada cliente, ao vivo |
 
 - O papel **Administrador** é protegido: tem todas as permissões ativas, inclusive as que forem criadas depois (RN-PL-63).
@@ -50,7 +50,7 @@ Onde: `src/proxy.ts`, `src/lib/dal.ts`, `src/lib/session.ts`, `src/lib/permissoe
 - Nome com pelo menos 2 caracteres; **CNPJ válido** (dígitos verificadores) e **único**. Um cliente que veio do SINC pode seguir sem CNPJ até alguém informá-lo (RN-PL-11).
 - Cliente ligado ao ClickUp tem o **nome travado**: o campo é só de leitura e o nome enviado é ignorado (RN-PL-12).
 - Cliente criado à mão precisa de **pelo menos um sistema**, da lista de sistemas ativos da plataforma; depois dá para acrescentar outros, sem repetir um que o cliente já tem.
-- **Nomes no Superset** (só com a conexão com o Superset configurada): ver [Painéis do Superset](#painéis-do-superset-reportspaineisver).
+- **Painéis do Superset** do cliente (só com a conexão com o Superset configurada): ver [Painéis do Superset](#painéis-do-superset-reportspaineisver).
 - **Nomes no Fortics**: um por linha, no máximo 10, até 120 caracteres cada, sem repetir (sem diferenciar acento e maiúsculas). O campo só aparece com os chamados de suporte ligados.
 - Cliente **inativo** não aparece no check-in.
 
@@ -400,20 +400,23 @@ o passo a passo da configuração está em `docs/superset.md`.
 - **Conexão:** endereço, usuário de serviço e senha do Superset ficam no `.env.local` do servidor (`SUPERSET_URL`, `SUPERSET_USUARIO`,
   `SUPERSET_SENHA`). Sem eles, as telas avisam o que falta e nada mais muda. Em produção o endereço precisa ser `https://` (`http://` só no
   próprio computador).
-- **Cadastro dos painéis** (Configurações, `reports.relatorios.gerenciar`): nome (2 a 60 caracteres, sem repetir), **id de embed** (o UUID do
-  "Embed dashboard" do Superset, sem repetir) e **coluna do cliente** (nome simples, ou entre aspas duplas quando tem maiúsculas, acento ou
-  espaço). Não há exclusão: o painel é **inativado** e some da tela Painéis. **Testar conexão** entra no Superset e confere se cada painel
-  ativo pode ser embutido. Toda alteração vai para a auditoria ("Painel do Superset").
-- **Nomes no Superset** do cliente (Clientes → Editar, `reports.clientes.cadastrar`; o campo só aparece com a conexão configurada): como o
-  cliente aparece na coluna do cliente, um por linha, até 10, até 120 caracteres cada, sem barra invertida. A comparação no Superset é
-  **exata** (maiúsculas, acentos e espaços contam). Lista vazia apaga.
-- **Filtro do cliente:** o servidor do ReportS pede ao Superset um acesso de convidado para o painel com a cláusula
-  `coluna = 'nome'` (ou `coluna IN (…)` com mais de um nome), montada a partir do cadastro, nunca do navegador; as aspas simples do nome são
-  escapadas. O Superset aplica a cláusula em todas as consultas do painel. Cliente sem nomes no Superset, coluna ou nome inválidos: o painel
-  **não abre** (nunca abre sem o filtro).
+- **Um painel por cliente:** cada cliente tem o próprio painel de cada tipo no Superset (o banco de cada cliente é separado). Não há filtro
+  por coluna: o ReportS abre o painel daquele cliente.
+- **Tipos de painel** (Configurações, `reports.relatorios.gerenciar`): só o nome (2 a 60 caracteres, sem repetir, sem acento e sem caixa),
+  ex.: Evidências, Consultas. Não há exclusão: o tipo é **inativado** e some da tela Painéis (os ids dos clientes ficam guardados). A tabela
+  mostra quantos clientes têm cada tipo. Toda alteração vai para a auditoria ("Painel do Superset").
+- **Painéis do cliente** (Clientes → Editar, `reports.clientes.cadastrar`; a seção só aparece com a conexão configurada e algum tipo ativo):
+  um campo por tipo ativo com o **id de embed** (o UUID do "Embed dashboard" do Superset; maiúsculas viram minúsculas). Vazio apaga. O mesmo
+  id não pode estar em dois tipos do mesmo cliente nem em **outro cliente** (o banco também recusa), para nunca abrir o painel de um cliente
+  no de outro. A troca de cada id vai para a auditoria do cliente.
+- **Acesso de convidado:** o servidor do ReportS pega no cadastro o id do painel do cliente (nunca do navegador) e pede ao Superset um acesso
+  de convidado só para esse painel. Cliente sem o painel daquele tipo: o pedido é recusado (409) e a tela avisa.
+- **Testar conexão** (Configurações) entra no Superset e confere, quatro por vez, se o painel de cada cliente (dos tipos ativos) pode ser
+  embutido, com um filtro que não traz dado; mostra só os que têm problema, com o tipo e o nome do cliente.
 - O acesso de convidado vale **5 minutos** (configuração do Superset) e é renovado sozinho enquanto a tela está aberta; cada pedido confere a
   sessão e a permissão `reports.paineis.ver` de novo. O usuário e a senha do Superset nunca chegam ao navegador.
-- A tela mostra todos os clientes (os que ainda não têm nomes no Superset aparecem marcados) e os painéis ativos, em ordem alfabética.
+- A tela mostra todos os clientes (os que ainda não têm painel aparecem marcados "sem painéis") e, do cliente escolhido, os tipos ativos que
+  ele tem, em ordem alfabética.
 
 Onde: `src/lib/superset.ts`, `src/lib/repo/paineis.ts`, `src/app/admin/paineis/`, `src/app/admin/configuracoes/paineis-actions.ts`,
 `src/app/admin/clientes/actions.ts`.

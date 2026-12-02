@@ -13,7 +13,7 @@ interface Props {
   titulo: string;
 }
 
-/** Pede ao servidor do ReportS o acesso de convidado (o filtro do cliente é montado lá). Lança Error com a mensagem para a tela. */
+/** Pede ao servidor do ReportS o acesso de convidado (o painel do cliente é escolhido lá, pelo cadastro). Lança Error com a mensagem para a tela. */
 async function pedirToken(painelId: string, clienteId: string): Promise<string> {
   let r: Response;
   try {

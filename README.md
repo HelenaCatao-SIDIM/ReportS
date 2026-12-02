@@ -222,7 +222,7 @@ nesse endereço — use um treinamento online para testar sem GPS.
 - `docs/deploy-cronograma.md` — passo a passo para publicar o cronograma de implantação no servidor (antes, durante, conferência e como voltar)
 - `src/lib/cronograma.ts`, `src/lib/repo/cronograma.ts`, `src/app/admin/cronograma/` — cronograma de implantação: prazos por estabelecimento e equipes, com a situação calculada pelas visitas encerradas; aparece na Administração, no check-in do técnico e no relatório ao cliente. Também se cadastra em lote por **planilha do Excel** (`src/lib/importar-cronograma.ts`, `src/lib/planilha-cronograma.ts`), com prévia e perguntas "cadastrar ou alterar" antes de gravar
 - `docs/superset.md` — painéis do Superset dentro do ReportS: o que configurar no servidor do Superset, no do ReportS e nas telas
-- `src/lib/superset.ts`, `src/lib/repo/paineis.ts`, `src/app/admin/paineis/` — painéis do Superset ao vivo (acesso de convidado com o filtro do cliente)
+- `src/lib/superset.ts`, `src/lib/repo/paineis.ts`, `src/app/admin/paineis/` — painéis do Superset ao vivo (acesso de convidado ao painel de cada cliente)
 - `AGENTS.md` — convenções do código, para quem for programar (pessoas ou agentes de IA)
 - `src/proxy.ts` — só confere se há sessão; a área certa (Administração ou App do Técnico) é decidida pelas permissões, na página `/inicio`
 - `src/lib/session.ts`, `src/lib/dal.ts`, `src/lib/permissoes.ts` — sessão (JWT em cookie httpOnly com só o id do usuário), verificação de permissão (uma para páginas, outra para ações; lida a cada requisição, sem cache) e catálogo de permissões
@@ -401,9 +401,9 @@ atendimentos do Fortics que o n8n da SIDIM já guarda (tabela `atendimentos`). �
 
 ## Painéis do Superset (opcional)
 
-A tela **Administração → Painéis** abre os painéis do Superset (evidências, consultas…) **ao vivo**, sempre filtrados pelo cliente
-escolhido. O Superset fica em outro servidor: o ReportS entra nele com um usuário de serviço e pede um acesso de convidado com o filtro do
-cliente já fixado. O passo a passo completo (servidor do Superset, servidor do ReportS e telas) está em **`docs/superset.md`**.
+A tela **Administração → Painéis** abre os painéis do Superset (evidências, consultas…) **ao vivo**. Cada cliente tem o próprio painel de
+cada tipo no Superset. O Superset fica em outro servidor: o ReportS entra nele com um usuário de serviço e pede um acesso de convidado ao
+painel do cliente escolhido. O passo a passo completo (servidor do Superset, servidor do ReportS e telas) está em **`docs/superset.md`**.
 
 ```bash
 SUPERSET_URL=https://<endereço do Superset>
@@ -412,8 +412,7 @@ SUPERSET_SENHA=<senha do usuário reports no Superset>
 ```
 
 - Sem as três variáveis, nada muda: as telas só avisam o que falta.
-- Painéis: Configurações → **Painéis do Superset** (nome, id de embed e coluna do cliente), com **Testar conexão**.
-- Clientes: **Nomes no Superset** (Clientes → Editar), exatamente como o cliente aparece nos dados do Superset. Sem eles, o painel não abre para
-  o cliente (nunca abre sem o filtro).
+- Tipos de painel: Configurações → **Painéis do Superset** (só o nome: Evidências, Consultas…), com **Testar conexão**.
+- Clientes: **Painéis do Superset** (Clientes → Editar), o id de embed do painel de cada tipo daquele cliente. Um id serve a um cliente só.
 - Quem vê: a permissão `reports.paineis.ver`.
 - Ainda não entra no relatório: a imagem do painel do mês no PDF é o próximo passo.

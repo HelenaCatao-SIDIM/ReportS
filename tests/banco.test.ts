@@ -29,6 +29,7 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
   let configuracoes: typeof import("@/lib/repo/configuracoes");
   let auditoria: typeof import("@/lib/repo/auditoria");
   let requisicoes: typeof import("@/lib/repo/requisicoes");
+  let paineis: typeof import("@/lib/repo/paineis");
   let tecnico: { id: string; nome: string; email: string; ativo: boolean; telefone: null; papelIds: string[] };
   let sistemaDoClienteId: string;
   let clienteId: string;
@@ -52,6 +53,7 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     configuracoes = await import("@/lib/repo/configuracoes");
     auditoria = await import("@/lib/repo/auditoria");
     requisicoes = await import("@/lib/repo/requisicoes");
+    paineis = await import("@/lib/repo/paineis");
 
     const sdc = await db.plataforma.clients.findFirst({ where: { customer_id: { not: null }, estado: { in: ["em_implantacao", "vinculado"] } } });
     const usuario = await db.plataforma.users.findFirst({ where: { active: true } });
@@ -639,5 +641,39 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
   test("o banco recusa período invertido e código CBO fora do formato", async () => {
     await assert.rejects(db.reports.relatorio.create({ data: { id: "r", clienteId: BigInt(clienteId), contratoId, de: new Date("2026-10-31"), ate: new Date("2026-10-01"), status: "rascunho" } }));
     await assert.rejects(db.reports.cbo.create({ data: { codigo: "12-34", titulo: "x" } }));
+  });
+
+  test("painéis do Superset: um id por painel de cada cliente, de um cliente só; trocar, apagar e inativar o tipo", async () => {
+    const ev = (await paineis.criarPainel("Evidências")).id;
+    const co = (await paineis.criarPainel("Consultas")).id;
+    assert.ok(await paineis.nomeDePainelEmUso("evidencias"), "sem acento e sem caixa");
+    assert.ok(!(await paineis.nomeDePainelEmUso("Evidências", ev)), "o próprio painel não conta");
+
+    const A = "a02a6290-8831-4237-a405-aa306a97e25d";
+    const B = "b02a6290-8831-4237-a405-aa306a97e25d";
+    await paineis.salvarEmbedsDoCliente(clienteId, { [ev]: A, [co]: B });
+    assert.deepEqual(await paineis.embedsDoCliente(clienteId), { [ev]: A, [co]: B });
+    assert.equal(await paineis.buscarEmbedDoCliente(co, clienteId), B);
+    assert.deepEqual((await paineis.listarPaineis()).map((p) => [p.nome, p.clientes]), [["Consultas", 1], ["Evidências", 1]]);
+
+    // Trocar os ids entre os dois painéis do mesmo cliente não esbarra no id único.
+    await paineis.salvarEmbedsDoCliente(clienteId, { [ev]: B, [co]: A });
+    assert.deepEqual(await paineis.embedsDoCliente(clienteId), { [ev]: B, [co]: A });
+
+    // O id é de um cliente só: para outro cliente, aparece como em uso; para o próprio, não.
+    assert.deepEqual(await paineis.embedEmUso([A], "999999999"), [{ painelId: co, clienteId, embedId: A }]);
+    assert.deepEqual(await paineis.embedEmUso([A], clienteId), []);
+    await assert.rejects(paineis.salvarEmbedsDoCliente("999999999", { [ev]: A }), "o banco também recusa o mesmo id em dois clientes");
+
+    // Vazio apaga só aquele painel; tipo não informado fica como está.
+    await paineis.salvarEmbedsDoCliente(clienteId, { [co]: "" });
+    assert.deepEqual(await paineis.embedsDoCliente(clienteId), { [ev]: B });
+    assert.equal(await paineis.buscarEmbedDoCliente(co, clienteId), null);
+
+    // Tipo inativo sai da tela Painéis, mas o cadastro do cliente fica.
+    await paineis.definirPainelAtivo(ev, false);
+    assert.deepEqual(await paineis.listarPaineisDeClientes({ ativos: true }), []);
+    assert.equal((await paineis.listarPaineisDeClientes()).length, 1);
+    assert.deepEqual((await paineis.listarPaineis({ ativos: true })).map((p) => p.nome), ["Consultas"]);
   });
 });

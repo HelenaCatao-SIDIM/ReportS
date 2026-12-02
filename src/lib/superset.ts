@@ -4,8 +4,9 @@ import "server-only";
  * Painéis do Superset embutidos na Administração (evidências, consultas…). O Superset fica em outro servidor:
  *  - o navegador abre o painel numa janela (iframe) do endereço do Superset (SUPERSET_URL);
  *  - o servidor do ReportS entra no Superset com um usuário de serviço (SUPERSET_USUARIO e SUPERSET_SENHA, só no .env.local)
- *    e pede um "acesso de convidado" (guest token) para aquele painel, com o filtro do cliente já fixado (RLS).
- * O navegador recebe só o acesso de convidado, que vence em minutos e só abre aquele painel, com aquele filtro.
+ *    e pede um "acesso de convidado" (guest token) para o painel do cliente.
+ * Cada cliente tem o próprio painel no Superset (o banco de cada cliente é separado), então não há filtro: o servidor escolhe o
+ * painel do cliente a partir do cadastro. O navegador recebe só o acesso de convidado, que vence em minutos e só abre aquele painel.
  * Passo a passo do lado do Superset: docs/superset.md.
  */
 
@@ -59,49 +60,6 @@ export const supersetUrl = () => configSuperset()?.url ?? null;
 
 /** Id do "Embed dashboard" do Superset: um UUID (ex.: a02a6290-8831-4237-a405-aa306a97e25d), não o número do painel. */
 export const embedIdValido = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-
-// ---------- Filtro do cliente (RLS) ----------
-
-/** Limites dos nomes do cliente no Superset (cadastro do cliente). */
-export const MAX_NOMES_SUPERSET = 10;
-export const MAX_TAMANHO_NOME_SUPERSET = 120;
-
-/**
- * Coluna do cliente como entra no SQL: um nome simples (`municipio`, `cod_ibge`) ou entre aspas duplas quando tem maiúsculas ou
- * espaço (`"Município"`). Nada além disso, porque o texto vai direto para a consulta do Superset.
- */
-export function colunaValida(coluna: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(coluna) || /^"[\p{L}\p{N}_ ]{1,62}"$/u.test(coluna);
-}
-
-/** Nome do cliente aceito no filtro: sem barra invertida nem caracteres de controle (que alguns bancos tratam como escape). */
-export function nomeSupersetValido(nome: string): boolean {
-  return nome.length > 0 && nome.length <= MAX_TAMANHO_NOME_SUPERSET && !/[\\\p{Cc}]/u.test(nome);
-}
-
-/** Limpa a lista digitada (um nome por linha): tira espaços extras e repetidos. Não valida; ver `nomeSupersetValido`. */
-export function limparNomesSuperset(texto: string): string[] {
-  const vistos = new Set<string>();
-  const nomes: string[] = [];
-  for (const linha of texto.split(/\r?\n/)) {
-    const nome = linha.replace(/\s+/g, " ").trim();
-    if (!nome || vistos.has(nome)) continue;
-    vistos.add(nome);
-    nomes.push(nome);
-  }
-  return nomes;
-}
-
-/**
- * Cláusula SQL que o Superset aplica em todas as consultas do painel (RLS do acesso de convidado): só as linhas do cliente.
- * Null se a coluna ou algum nome não serve (então o painel não abre, em vez de abrir sem filtro).
- * A comparação é exata: maiúsculas, acentos e espaços contam.
- */
-export function clausulaDoCliente(coluna: string, nomes: readonly string[]): string | null {
-  if (!colunaValida(coluna) || !nomes.length || nomes.length > MAX_NOMES_SUPERSET || !nomes.every(nomeSupersetValido)) return null;
-  const literais = nomes.map((n) => `'${n.replace(/'/g, "''")}'`);
-  return literais.length === 1 ? `${coluna} = ${literais[0]}` : `${coluna} IN (${literais.join(", ")})`;
-}
 
 // ---------- Conversa com o Superset ----------
 
@@ -185,16 +143,17 @@ export interface Espectador {
 }
 
 /**
- * Pede ao Superset um acesso de convidado para um painel embutido (`embedId`, o id do "Embed dashboard"), com a cláusula do cliente
- * aplicada a todas as consultas do painel. Lança ErroSuperset com uma mensagem para a tela.
+ * Pede ao Superset um acesso de convidado para um painel embutido (`embedId`, o id do "Embed dashboard"): ele abre só esse painel.
+ * `clausula` é um filtro (RLS) aplicado a todas as consultas do painel; o teste de conexão usa `1 = 0` para não trazer dado.
+ * Lança ErroSuperset com uma mensagem para a tela.
  */
-export async function pedirTokenConvidado(p: { embedId: string; clausula: string; espectador: Espectador }, cfg = configSuperset()): Promise<string> {
+export async function pedirTokenConvidado(p: { embedId: string; clausula?: string; espectador: Espectador }, cfg = configSuperset()): Promise<string> {
   if (!cfg) throw new ErroSuperset("A conexão com o Superset não está configurada no servidor do ReportS.");
   const [primeiro, ...resto] = p.espectador.nome.trim().split(/\s+/);
   const corpo = JSON.stringify({
     user: { username: `reports-${p.espectador.id}`, first_name: primeiro || "ReportS", last_name: resto.join(" ") || "-" },
     resources: [{ type: "dashboard", id: p.embedId }],
-    rls: [{ clause: p.clausula }],
+    rls: p.clausula ? [{ clause: p.clausula }] : [],
   });
 
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
@@ -219,7 +178,7 @@ export async function pedirTokenConvidado(p: { embedId: string; clausula: string
     if (r.status === 401) throw new ErroSuperset("O Superset recusou o acesso do usuário do ReportS.");
     if (r.status === 403) throw new ErroSuperset("O usuário do ReportS no Superset não tem a permissão “can grant guest token on SecurityRestApi”.");
     if (r.status === 400 || r.status === 404 || r.status === 422) {
-      throw new ErroSuperset("O Superset não encontrou este painel para embutir. Confira o id de embed no cadastro do painel e se o “Embed dashboard” está ligado no Superset.");
+      throw new ErroSuperset("O Superset não encontrou este painel para embutir. Confira o id de embed no cadastro do cliente e se o “Embed dashboard” está ligado no Superset.");
     }
     if (r.ok) throw new ErroSuperset("O Superset respondeu num formato inesperado ao gerar o acesso ao painel.");
     throw new ErroSuperset(`O Superset respondeu com erro ${r.status} ao gerar o acesso ao painel.`);
@@ -238,13 +197,18 @@ export async function testarConexaoSuperset(embedIds: string[] = [], cfg = confi
   } catch (e) {
     return { conexao: { ok: false, erro: e instanceof ErroSuperset ? e.message : "Falha inesperada ao falar com o Superset." }, paineis };
   }
-  for (const embedId of embedIds) {
-    try {
-      await pedirTokenConvidado({ embedId, clausula: "1 = 0", espectador: { id: "teste", nome: "Teste de conexão" } }, cfg);
-      paineis[embedId] = { ok: true };
-    } catch (e) {
-      paineis[embedId] = { ok: false, erro: e instanceof ErroSuperset ? e.message : "Falha inesperada." };
+  // Quatro por vez: com um painel por cliente, a lista pode ser longa.
+  const fila = [...embedIds];
+  const trabalhar = async () => {
+    for (let embedId = fila.shift(); embedId !== undefined; embedId = fila.shift()) {
+      try {
+        await pedirTokenConvidado({ embedId, clausula: "1 = 0", espectador: { id: "teste", nome: "Teste de conexão" } }, cfg);
+        paineis[embedId] = { ok: true };
+      } catch (e) {
+        paineis[embedId] = { ok: false, erro: e instanceof ErroSuperset ? e.message : "Falha inesperada." };
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: 4 }, trabalhar));
   return { conexao: { ok: true }, paineis };
 }
