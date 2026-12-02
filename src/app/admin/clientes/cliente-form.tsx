@@ -24,9 +24,14 @@ interface Props {
   sistemasDisponiveis: Sistema[];
   /** Só na edição: sistemas que o cliente já tem. */
   sistemasAtuais?: { id: string; sistemaNome: string; estado: EstadoSistemaCliente; tenantId: string | null }[];
+  /**
+   * Só na edição e com o Superset configurado: os tipos de painel ativos, com o id de embed do painel deste cliente (vazio = ainda
+   * não cadastrado). Sem isso, a seção não aparece.
+   */
+  paineisSuperset?: { id: string; nome: string; embedId: string }[];
 }
 
-export function ClienteForm({ acao, cliente, sistemasDisponiveis, sistemasAtuais = [] }: Props) {
+export function ClienteForm({ acao, cliente, sistemasDisponiveis, sistemasAtuais = [], paineisSuperset }: Props) {
   const [state, action, pending] = useActionState(acao, {});
   const v = state.valores ?? cliente;
   const e = state.erros ?? {};
@@ -146,6 +151,33 @@ export function ClienteForm({ acao, cliente, sistemasDisponiveis, sistemasAtuais
           </Campo>
         </CardContent>
       </Card>
+
+      {paineisSuperset && paineisSuperset.length > 0 && (
+        <Card key={`superset-${JSON.stringify(state.valores ?? null)}`}>
+          <CardHeader>
+            <CardTitle>Painéis do Superset</CardTitle>
+            <CardDescription>
+              O painel de cada tipo deste cliente no Superset. No Superset: abra o painel do cliente → ⋯ → Embed dashboard → copie o id mostrado ali. Vazio = o
+              painel não aparece para este cliente.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            {paineisSuperset.map((p) => (
+              <Campo key={p.id} id={`painel-${p.id}`} label={`${p.nome}: id de embed`} erro={state.errosPaineis?.[p.id]}>
+                <Input
+                  id={`painel-${p.id}`}
+                  name={`painel:${p.id}`}
+                  defaultValue={state.valores?.paineis?.[p.id] ?? p.embedId}
+                  placeholder="a02a6290-8831-4237-a405-aa306a97e25d"
+                  className="h-9 font-mono text-xs"
+                  autoComplete="off"
+                  aria-invalid={!!state.errosPaineis?.[p.id]}
+                />
+              </Campo>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex justify-end gap-2">
         <Button variant="outline" nativeButton={false} render={<Link href={edicao ? `/admin/clientes/${cliente.id}` : "/admin/clientes"} />}>

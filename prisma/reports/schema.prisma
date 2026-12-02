@@ -413,7 +413,7 @@ model Auditoria {
   em         DateTime
   autorId    BigInt   @map("autor_id")
   autorNome  String   @map("autor_nome")
-  /// Tipo da coisa alterada: cliente, estabelecimento, contrato, aprovador, tema, equipe, participante, cronograma, relatorio, configuracao, visita.
+  /// Tipo da coisa alterada: cliente, estabelecimento, contrato, aprovador, tema, equipe, participante, cronograma, relatorio, configuracao, visita, painel.
   entidade   String
   entidadeId String   @default("") @map("entidade_id")
   /// Nome legível da entidade no momento (ex.: nome do cliente), para a tela não precisar buscar.
@@ -426,6 +426,33 @@ model Auditoria {
   @@index([em])
   @@index([entidade, entidadeId])
   @@map("auditoria")
+}
+
+/// Tipo de painel do Superset embutido na Administração (ex.: Evidências, Consultas). Cada cliente tem o próprio painel de cada tipo
+/// no Superset (o banco de cada cliente é separado); o id de embed do painel de cada cliente fica em PainelCliente.
+model PainelSuperset {
+  id           String          @id
+  nome         String          @unique
+  ativo        Boolean         @default(true)
+  criadoEm     DateTime        @default(now()) @map("criado_em")
+  atualizadoEm DateTime        @default(now()) @updatedAt @map("atualizado_em")
+  clientes     PainelCliente[]
+
+  @@map("paineis_superset")
+}
+
+/// O painel de um cliente no Superset: o id do "Embed dashboard" do painel daquele cliente. O cliente fica no banco da plataforma
+/// (sem chave estrangeira). Um id de embed serve a um cliente só, para nunca abrir o painel de um cliente no de outro.
+model PainelCliente {
+  painelId     String         @map("painel_id")
+  clienteId    BigInt         @map("cliente_id")
+  embedId      String         @unique @map("embed_id")
+  atualizadoEm DateTime       @default(now()) @updatedAt @map("atualizado_em")
+  painel       PainelSuperset @relation(fields: [painelId], references: [id], onDelete: Cascade)
+
+  @@id([painelId, clienteId])
+  @@index([clienteId])
+  @@map("paineis_clientes")
 }
 
 /// Configurações editadas na Administração (ex.: conexão com o n8n dos chamados de suporte). Valores secretos ficam cifrados.

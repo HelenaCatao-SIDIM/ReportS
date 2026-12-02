@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { BookOpen, BadgeCheck, Building2, CalendarClock, FileText, ShieldCheck, Timer, Users, TriangleAlert } from "lucide-react";
+import { BarChart3, BookOpen, BadgeCheck, Building2, CalendarClock, FileText, ShieldCheck, Timer, Users, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/shell/placeholder";
@@ -16,6 +16,7 @@ const ATALHOS = [
   { href: "/admin/cronograma", titulo: "Cronograma", desc: "Prazos de treinamento e implantação por estabelecimento", icon: CalendarClock },
   { href: "/admin/visitas", titulo: "Visitas", desc: "Em andamento, encerramento e correções", icon: Timer },
   { href: "/admin/relatorios", titulo: "Relatórios", desc: "Emissão e aprovação", icon: FileText },
+  { href: "/admin/paineis", titulo: "Painéis", desc: "Painéis do Superset de cada cliente, ao vivo", icon: BarChart3 },
 ];
 
 export default function AdminHome({ searchParams }: PageProps<"/admin">) {

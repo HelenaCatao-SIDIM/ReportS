@@ -24,13 +24,14 @@ As regras com código `RN-PL-xx` são da Plataforma SIDIM e estão na Especifica
 | Permissão | O que libera |
 |---|---|
 | `reports.tecnico` | App do Técnico: check-in, visita, presenças, check-out e o próprio histórico |
-| `reports.clientes.cadastrar` | Criar cliente à mão; editar nome, CNPJ e nomes no Fortics; estabelecimentos |
+| `reports.clientes.cadastrar` | Criar cliente à mão; editar nome, CNPJ, nomes no Fortics e os painéis do Superset do cliente; estabelecimentos |
 | `reports.contratos.gerenciar` | Contratos, tipo de comprovação, exigência de CPF e aprovadores; cadastro do cronograma de implantação |
 | `reports.temas.gerenciar` | Temas das visitas e equipes com os temas mínimos |
 | `reports.participantes.gerenciar` | Ver e editar participantes (CPF, CBO) e criar provisórios fora de uma visita |
 | `reports.participantes.revisar` | Reservada para a junção de participantes (Fase 5); ainda sem tela |
 | `reports.visitas.gerenciar` | Ver todas as visitas, a auditoria e o cronograma de implantação; corrigir, encerrar, cancelar e excluir |
-| `reports.relatorios.gerenciar` | Criar rascunho, emitir, reenviar e acompanhar relatórios, e a Caixa de saída de e-mails |
+| `reports.relatorios.gerenciar` | Criar rascunho, emitir, reenviar e acompanhar relatórios, a Caixa de saída de e-mails e as Configurações (n8n e tipos de painel do Superset) |
+| `reports.paineis.ver` | Tela Painéis: os painéis do Superset de cada cliente, ao vivo |
 
 - O papel **Administrador** é protegido: tem todas as permissões ativas, inclusive as que forem criadas depois (RN-PL-63).
 - Qualquer permissão do ReportS além de `reports.tecnico` dá acesso à **Administração**, que mostra só as telas permitidas. Quem tem as duas áreas escolhe em `/inicio` ("Para onde você quer ir?"); quem tem uma vai direto. Quem tenta abrir uma tela sem permissão volta a `/inicio` (ou ao início da Administração, com aviso).
@@ -49,6 +50,7 @@ Onde: `src/proxy.ts`, `src/lib/dal.ts`, `src/lib/session.ts`, `src/lib/permissoe
 - Nome com pelo menos 2 caracteres; **CNPJ válido** (dígitos verificadores) e **único**. Um cliente que veio do SINC pode seguir sem CNPJ até alguém informá-lo (RN-PL-11).
 - Cliente ligado ao ClickUp tem o **nome travado**: o campo é só de leitura e o nome enviado é ignorado (RN-PL-12).
 - Cliente criado à mão precisa de **pelo menos um sistema**, da lista de sistemas ativos da plataforma; depois dá para acrescentar outros, sem repetir um que o cliente já tem.
+- **Painéis do Superset** do cliente (só com a conexão com o Superset configurada): ver [Painéis do Superset](#painéis-do-superset-reportspaineisver).
 - **Nomes no Fortics**: um por linha, no máximo 10, até 120 caracteres cada, sem repetir (sem diferenciar acento e maiúsculas). O campo só aparece com os chamados de suporte ligados.
 - Cliente **inativo** não aparece no check-in.
 
@@ -390,6 +392,35 @@ Limites desta versão: visita **antes** da criação do item também o cumpre; c
 
 Onde: `src/lib/cronograma.ts` (regras), `src/lib/repo/cronograma.ts`, `src/lib/importar-cronograma.ts` e `src/lib/repo/importar-cronograma.ts` (importação), `src/app/admin/cronograma/importar/` (a revisão em etapas é `revisao-etapas.tsx`), `src/app/admin/cronograma/`, `src/components/cronograma/`, `src/app/tecnico/page.tsx`, `src/lib/emissao.tsx`. Migrações: `prisma/reports/migrations/*_cronograma` e `*_cronograma_equipes`.
 
+## Painéis do Superset (`reports.paineis.ver`)
+
+Painéis do Superset (evidências, consultas…) abertos dentro do ReportS, na tela **Painéis**, ao vivo. O Superset fica em outro servidor;
+o passo a passo da configuração está em `docs/superset.md`.
+
+- **Conexão:** endereço, usuário de serviço e senha do Superset ficam no `.env.local` do servidor (`SUPERSET_URL`, `SUPERSET_USUARIO`,
+  `SUPERSET_SENHA`). Sem eles, as telas avisam o que falta e nada mais muda. Em produção o endereço precisa ser `https://` (`http://` só no
+  próprio computador).
+- **Um painel por cliente:** cada cliente tem o próprio painel de cada tipo no Superset (o banco de cada cliente é separado). Não há filtro
+  por coluna: o ReportS abre o painel daquele cliente.
+- **Tipos de painel** (Configurações, `reports.relatorios.gerenciar`): só o nome (2 a 60 caracteres, sem repetir, sem acento e sem caixa),
+  ex.: Evidências, Consultas. Não há exclusão: o tipo é **inativado** e some da tela Painéis (os ids dos clientes ficam guardados). A tabela
+  mostra quantos clientes têm cada tipo. Toda alteração vai para a auditoria ("Painel do Superset").
+- **Painéis do cliente** (Clientes → Editar, `reports.clientes.cadastrar`; a seção só aparece com a conexão configurada e algum tipo ativo):
+  um campo por tipo ativo com o **id de embed** (o UUID do "Embed dashboard" do Superset; maiúsculas viram minúsculas). Vazio apaga. O mesmo
+  id não pode estar em dois tipos do mesmo cliente nem em **outro cliente** (o banco também recusa), para nunca abrir o painel de um cliente
+  no de outro. A troca de cada id vai para a auditoria do cliente.
+- **Acesso de convidado:** o servidor do ReportS pega no cadastro o id do painel do cliente (nunca do navegador) e pede ao Superset um acesso
+  de convidado só para esse painel. Cliente sem o painel daquele tipo: o pedido é recusado (409) e a tela avisa.
+- **Testar conexão** (Configurações) entra no Superset e confere, quatro por vez, se o painel de cada cliente (dos tipos ativos) pode ser
+  embutido, com um filtro que não traz dado; mostra só os que têm problema, com o tipo e o nome do cliente.
+- O acesso de convidado vale **5 minutos** (configuração do Superset) e é renovado sozinho enquanto a tela está aberta; cada pedido confere a
+  sessão e a permissão `reports.paineis.ver` de novo. O usuário e a senha do Superset nunca chegam ao navegador.
+- A tela mostra todos os clientes (os que ainda não têm painel aparecem marcados "sem painéis") e, do cliente escolhido, os tipos ativos que
+  ele tem, em ordem alfabética.
+
+Onde: `src/lib/superset.ts`, `src/lib/repo/paineis.ts`, `src/app/admin/paineis/`, `src/app/admin/configuracoes/paineis-actions.ts`,
+`src/app/admin/clientes/actions.ts`.
+
 ## Datas e horas
 
 - O sistema guarda tudo em UTC (ISO) e exibe no **horário de Brasília** (−03:00 fixo; não há horário de verão desde 2019).
@@ -415,3 +446,4 @@ Onde: `src/lib/imagem.ts`, `src/lib/camera.ts`, `src/components/tecnico/camera-n
 - Temas mínimos por pessoa: a visita não mostra quem já recebeu cada tema, e o participante não tem equipe. Um relatório de temas mínimos ainda não treinados, por cliente e equipe, está em análise.
 - Contrato e relatório quando o cliente tem dois tenants do mesmo sistema (QA-043 do SINC, decidida: pode): hoje cada contrato mostra o mesmo número de chamados do cliente naquele sistema.
 - Envio real de e-mail depende das credenciais do SMTP da SIDIM e do SPF/DKIM do remetente; os chamados de suporte dependem do fluxo do n8n.
+- Painéis do Superset no relatório: hoje eles só aparecem ao vivo na tela Painéis; a imagem do painel do mês ainda não entra no PDF nem na página do aprovador.
