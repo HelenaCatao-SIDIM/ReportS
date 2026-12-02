@@ -85,6 +85,51 @@ Docker, `docker compose exec superset superset init`; o nome do serviço pode se
 os papéis prontos do Superset (Admin, Alpha, Gamma, sql_lab, Public) às permissões padrão; papéis criados por vocês, como os do ReportS,
 não mudam.
 
+**Se a tela de papéis mostra "There was an error while fetching permissions"**, a lista de permissões nem carrega. Os dois papéis podem
+ser criados pelo terminal do servidor do Superset, sem essa tela. No Docker, na pasta do `docker-compose.yml` (troque `superset` pelo nome
+do serviço, se for outro):
+
+```bash
+docker compose exec -T superset python - <<'EOF'
+from superset.app import create_app
+
+app = create_app()
+with app.app_context():
+    from superset import db, security_manager as sm
+
+    papeis = {
+        "ReportS Serviço": [
+            ("can_grant_guest_token", "SecurityRestApi"),
+            ("can_read", "SecurityRestApi"),
+        ],
+        "ReportS Convidado": [
+            ("can_read", "Dashboard"),
+            ("can_read", "Chart"),
+            ("can_read", "CurrentUserRestApi"),
+            ("can_log", "Superset"),
+        ],
+    }
+    faltou = False
+    for nome, permissoes in papeis.items():
+        papel = sm.find_role(nome) or sm.add_role(nome)
+        for permissao, recurso in permissoes:
+            pv = sm.find_permission_view_menu(permissao, recurso)
+            if pv is None:
+                faltou = True
+                print(f"NAO EXISTE: {permissao} on {recurso}")
+                continue
+            sm.add_permission_role(papel, pv)
+            print(f"ok: {nome} -> {permissao} on {recurso}")
+    db.session.commit()
+    if faltou:
+        print("Faltou permissao: rode 'superset init', reinicie e rode este script de novo.")
+EOF
+```
+
+- Ele usa o papel se já existir e só acrescenta o que falta; pode rodar de novo sem problema. Testado no Superset 6.1.
+- Precisam sair **seis linhas `ok:`**. Uma linha `NAO EXISTE` quer dizer que falta o `superset init` (acima).
+- Sem Docker: rode o mesmo trecho com o `python` do ambiente do Superset, com as mesmas variáveis do serviço (como `SUPERSET_CONFIG_PATH`).
+
 Depois crie um **usuário** (Settings → List Users → +), por exemplo `reports`, com o papel **ReportS Serviço** e uma senha forte. Esse
 usuário não vê painéis; só pede os acessos. A senha vai para o servidor do ReportS (passo 2), **nunca** para o chat, e-mail ou Git.
 
