@@ -61,7 +61,7 @@ Onde: `src/app/admin/clientes/actions.ts`, `src/lib/repo/clientes.ts`.
 - Há **um contrato por sistema do cliente**. Ele tem: o **texto do contrato** (obrigatório; aparece na capa do relatório), o **nível de comprovação** da presença, se **exige CPF** dos participantes o **tipo do relatório de atendimentos do suporte** (sintético, o padrão, ou analítico; ver "Chamados de suporte") e se está **ativo** (nasce ativo; a caixa só existe na edição).
 - Nível de comprovação (o contrato marca **uma só**; a visita exige assinatura **ou** login, nunca os dois): **Nominal** — a lista de presença tem só os dados das pessoas; **Assinada** — cada pessoa assina no celular do técnico; **Login** — cada pessoa confirma entrando com o próprio login do Saúde, sem assinatura. Assinatura e login valem **só em visitas presenciais** (veja [Lista de presença](#lista-de-presença)). **Login** só pode ser escolhido onde o sistema do cliente tem login do participante (hoje, o **Saúde**); nos demais sistemas, só Nominal ou Assinada.
 - Pelo menos **um aprovador ativo** por contrato: marcado na lista do cadastro de aprovadores ou cadastrado ali mesmo.
-- **Aprovadores** têm um cadastro único: nome obrigatório e **e-mail válido e único** no cadastro; cargo opcional.
+- **Aprovadores** têm um cadastro único: nome obrigatório e **e-mail válido e único** no cadastro; cargo opcional; **celular opcional** (com DDD), para receber o relatório também pelo WhatsApp.
 - Só contrato **ativo** aparece no check-in e na criação de relatório.
 
 Onde: `src/app/admin/clientes/contrato-actions.ts`, `src/app/admin/aprovadores/actions.ts`, `src/lib/repo/contratos.ts`, `src/lib/repo/aprovadores.ts`.
@@ -321,12 +321,14 @@ Como funciona:
 
 ### Emissão, prévia e envio
 
-**Emitir** e **enviar por e-mail** são ações separadas.
+**Emitir** e **enviar** são ações separadas.
 
 - **Emitir** gera o PDF e registra uma **versão** (v1, v2, …) com o conteúdo **congelado**: o PDF e a página do aprovador mostram exatamente o que foi emitido. **Não envia e-mail.** O status passa a **Emitido**. Não exige aprovador nem CNPJ (CNPJ pendente sai como "—" no PDF). Exige visitas **ou** chamados no período (ver "Período sem visitas"). Os chamados e o cronograma são buscados de novo na emissão.
 - **Nova versão a qualquer momento:** enquanto o relatório não é aprovado, dá para **Atualizar** (visitas e chamados, de novo) e **Emitir** a versão seguinte (v2, v3…), tenha ou não sido enviada. A tela mostra os dados de agora e "o que mudou desde a última versão"; as versões antigas ficam no histórico, com o PDF de cada uma. Emitir uma versão nova invalida os links de aprovação da anterior. Depois da **aprovação** o relatório e as visitas ficam travados.
 - **Baixar prévia:** um PDF dos dados de agora, marcado "PRÉVIA" na capa e no nome do arquivo, **sem registrar versão** e sem enviar nada.
-- **Enviar por e-mail** (só com uma versão emitida): manda a **última versão** a cada aprovador ativo do contrato, com o **link pessoal** ("Ver relatório"). O PDF vai **anexo até 8 MB**; acima disso, só o link. O status passa a **Enviado**. **Reenviar** manda de novo e **mantém os links que ainda valem**. Sem aprovador ativo no contrato, o envio fica desabilitado: baixe o PDF e envie por fora.
+- **Enviar** (só com uma versão emitida): manda a **última versão** por e-mail a cada aprovador ativo do contrato, com o **link pessoal** ("Ver relatório"). O PDF vai **anexo até 8 MB**; acima disso, só o link. O status passa a **Enviado**. **Reenviar** manda de novo e **mantém os links que ainda valem**. Sem aprovador ativo no contrato, o envio fica desabilitado: baixe o PDF e envie por fora.
+- **WhatsApp, complementar ao e-mail:** na janela de envio, a opção "Enviar também pelo WhatsApp" vem **marcada** e vale para os aprovadores que têm **celular** no cadastro. Cada um recebe uma mensagem com o **mesmo link pessoal** do e-mail (aprovar por ela vale igual) e, logo depois, o **PDF** (até 15 MB). Quem não tem celular recebe só o e-mail. Falha no WhatsApp não desfaz o envio por e-mail.
+- **A equipe da SIDIM é avisada** a cada envio (ver "Avisos à equipe").
 - **Nome do PDF** (download, anexo do e-mail e título do documento): `Relatório Analítico - Cliente - Sistema - 01-10-2026 a 31-10-2026 - v1.pdf` (tipo do relatório de atendimentos, cliente, sistema, período de vigência e versão; a prévia leva "PRÉVIA - " na frente). O assunto do e-mail é o mesmo nome.
 - O **PDF** traz os CPFs mascarados. Fotos e assinaturas entram no PDF quando são PNG ou JPEG; WebP fica de fora.
 - **Todo e-mail fica registrado no banco** e aparece em Administração → Caixa de saída (os 300 mais recentes). O envio real é pelo SMTP da SIDIM e só liga com `EMAIL_REAL` e `SMTP_HOST`; enquanto `EMAIL_REDIRECIONAR_PARA` estiver definida, todo e-mail vai para esse endereço (trava de teste).
@@ -341,7 +343,19 @@ Como funciona:
 - A partir da v2, a página do aprovador mostra **o que mudou** em relação à versão anterior.
 - Um link já decidido ou de versão substituída continua abrindo **só para consulta**.
 - Pelo link, o aprovador só baixa os arquivos que fazem parte da versão daquele link (PDF, fotos e assinaturas).
-- A Administração não recebe e-mail: acompanha pelo status no sistema.
+- A **equipe da SIDIM é avisada** da decisão (ver "Avisos à equipe"); a Administração também acompanha pelo status no sistema.
+
+### Avisos à equipe, cópia interna e respostas dos clientes
+
+Configurados em Administração → Configurações (`reports.relatorios.gerenciar`).
+
+- **Cópia interna:** os e-mails cadastrados (até 10; por exemplo, administrativo, financeiro e gestor) recebem **um e-mail próprio** quando o relatório é **enviado** (com o PDF e a lista de para quem foi) e quando o cliente **aprova** ou **pede ajuste** (com o motivo). O e-mail leva o botão para o relatório na Administração. **Nunca vai em cópia (CC) do e-mail do cliente**: esse leva o link pessoal de aprovação, e quem estivesse em cópia conseguiria aprovar no lugar do cliente.
+- **Avisos no WhatsApp:** os destinos cadastrados (até 10; celulares com DDD ou grupos, escolhidos pelo nome na lista de grupos da instância) recebem uma mensagem nos mesmos três momentos: relatório **enviado** ao cliente, **aprovado** (por quem e quando) e **ajuste pedido** (por quem, quando e o motivo), com o link do relatório na Administração. "Enviar teste" confere a conexão e manda uma mensagem a cada destino salvo.
+- **Respostas dos clientes:** com um endereço em "Respostas dos clientes vão para", os e-mails do ReportS saem com esse endereço como "responder para" (o remetente não muda) e a página do aprovador diz "Dúvidas? Responda ao e-mail da SIDIM". Sem o endereço, a resposta vai para o remetente, e a página não convida a responder.
+- **WhatsApp pela Evolution API:** endereço, instância e chave ficam no `.env.local` do servidor (`EVOLUTION_*`; a chave nunca vai para o navegador nem para o banco). Sem eles, as mensagens ficam só registradas ("simulado"). Com `WHATSAPP_REDIRECIONAR_PARA` (trava de teste), toda mensagem vai para esse número, com o destino original no início.
+- **Toda mensagem de WhatsApp fica registrada** e aparece em Administração → Caixa de saída → WhatsApp (as 300 mais recentes), com a situação (enviada, simulada ou falhou, com o motivo). Uma falha nunca desfaz o envio nem a decisão.
+
+Onde: `src/lib/avisos-relatorio.ts`, `src/lib/whatsapp.ts`, `src/lib/evolution.ts`, `src/app/admin/configuracoes/mensagens-actions.ts`.
 
 > Uma visita de relatório **Enviado** ainda pode ser corrigida pela Administração, mas a versão enviada não muda. A correção só aparece na próxima versão, que só pode ser emitida depois de um pedido de ajuste.
 

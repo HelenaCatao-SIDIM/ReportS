@@ -349,6 +349,8 @@ Situação em 03/11/2026: banco, armazenamento, CBO e publicação com https est
 
 ## Concluído
 
+- [x] **Relatório pelo WhatsApp e avisos à equipe** (pedido da Helena em 04/12/2026): pela Evolution API, o relatório vai também aos aprovadores com celular (opção marcada por padrão no envio; o mesmo link de aprovação e o PDF); avisos no WhatsApp (números ou grupos) quando o relatório é enviado, aprovado ou tem ajuste pedido; **cópia interna** por e-mail (administrativo, financeiro, gestor) como e-mail próprio, sem o link de aprovação (decisão da Helena: e-mail separado, não CC); e **"responder para"** configurável, porque as respostas dos clientes iam para o remetente `sidim@sidimwpp.ddns.net`, que não recebe e-mail. Testado com uma Evolution simulada (versão 2). **Falta:** configurar a Evolution real no servidor (`EVOLUTION_*`), conferir a versão da API (1 ou 2), testar com a trava `WHATSAPP_REDIRECIONAR_PARA` e preencher, em Configurações, a cópia interna, o "responder para" e os destinos dos avisos.
+
 - [x] **Equipes com temas mínimos sugeridos na visita** (03/11/2026): cadastro em Administração → Equipes (permissão de temas), tabelas novas no banco `reports` (`equipes`, `equipe_temas`, `visita_equipes`), sugestão dos temas mínimos do sistema do contrato na implantação e nos treinamentos, e equipes treinadas no detalhe, no PDF e na página do aprovador. Refeita sobre a versão com banco; substitui a PR #17, que tinha partido da versão em memória de 26/10.
 
 - [x] Mockup completo das três interfaces (Administração, App do Técnico e Aprovação), com dados em memória — `745a349`.

@@ -8,6 +8,8 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { loadEnvConfig } from "@next/env";
 
@@ -27,6 +29,9 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
   let equipes: typeof import("@/lib/repo/equipes");
   let temas: typeof import("@/lib/repo/temas");
   let configuracoes: typeof import("@/lib/repo/configuracoes");
+  let whatsapp: typeof import("@/lib/whatsapp");
+  let avisos: typeof import("@/lib/avisos-relatorio");
+  let arquivos: typeof import("@/lib/repo/arquivos");
   let auditoria: typeof import("@/lib/repo/auditoria");
   let requisicoes: typeof import("@/lib/repo/requisicoes");
   let paineis: typeof import("@/lib/repo/paineis");
@@ -51,6 +56,9 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     equipes = await import("@/lib/repo/equipes");
     temas = await import("@/lib/repo/temas");
     configuracoes = await import("@/lib/repo/configuracoes");
+    whatsapp = await import("@/lib/whatsapp");
+    avisos = await import("@/lib/avisos-relatorio");
+    arquivos = await import("@/lib/repo/arquivos");
     auditoria = await import("@/lib/repo/auditoria");
     requisicoes = await import("@/lib/repo/requisicoes");
     paineis = await import("@/lib/repo/paineis");
@@ -675,5 +683,70 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     assert.deepEqual(await paineis.listarPaineisDeClientes({ ativos: true }), []);
     assert.equal((await paineis.listarPaineisDeClientes()).length, 1);
     assert.deepEqual((await paineis.listarPaineis({ ativos: true })).map((p) => p.nome), ["Consultas"]);
+  });
+  test("WhatsApp: sem a Evolution fica só registrado; com ela vai o texto e o PDF; a trava manda tudo ao número de teste", async () => {
+    const env = ["EVOLUTION_URL", "EVOLUTION_INSTANCIA", "EVOLUTION_CHAVE", "WHATSAPP_REDIRECIONAR_PARA"] as const;
+    for (const k of env) delete process.env[k];
+    const pdf = await arquivos.salvarArquivo(Buffer.from("%PDF-1.4 teste"), "application/pdf");
+    const nova = (numero: string) =>
+      whatsapp.enviarWhatsapp({ tipo: "cliente", para: { nome: "Marta", numero }, texto: "Segue o relatório", documento: { nome: "r.pdf", url: pdf.url, tamanho: 14 }, relatorioId: null });
+
+    assert.equal((await nova("31999998888")).situacao, "simulado");
+    assert.equal((await nova("9999-8888")).situacao, "falhou", "número sem DDD");
+
+    const recebidos: { caminho: string; corpo: { number: string; text?: string; media?: string } }[] = [];
+    const servidor = createServer((req, res) => {
+      let dados = "";
+      req.on("data", (c) => (dados += c));
+      req.on("end", () => {
+        recebidos.push({ caminho: decodeURIComponent(req.url ?? ""), corpo: JSON.parse(dados) });
+        res.writeHead(201, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ key: { id: `id-${recebidos.length}` } }));
+      });
+    });
+    await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
+    try {
+      Object.assign(process.env, { EVOLUTION_URL: `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`, EVOLUTION_INSTANCIA: "sidim", EVOLUTION_CHAVE: "k" });
+      const m = await nova("31999998888");
+      assert.equal(m.situacao, "enviado");
+      assert.equal(m.idMensagem, "id-1");
+      assert.deepEqual(recebidos.map((r) => [r.caminho, r.corpo.number]), [["/message/sendText/sidim", "5531999998888"], ["/message/sendMedia/sidim", "5531999998888"]]);
+      assert.equal(recebidos[1].corpo.media, Buffer.from("%PDF-1.4 teste").toString("base64"));
+
+      process.env.WHATSAPP_REDIRECIONAR_PARA = "(31) 98888-7777";
+      const t = await nova("31999998888");
+      assert.equal(t.redirecionadoPara, "5531988887777");
+      assert.equal(recebidos[2].corpo.number, "5531988887777");
+      assert.match(recebidos[2].corpo.text ?? "", /^\[TESTE → Marta \(31\) 99999-8888\]/);
+    } finally {
+      for (const k of env) delete process.env[k];
+      servidor.close();
+    }
+    const registradas = await whatsapp.listarMensagensWhatsapp();
+    assert.deepEqual(registradas.map((r) => r.situacao).sort(), ["enviado", "enviado", "falhou", "simulado"]);
+  });
+
+  test("avisos à equipe: cópia por e-mail sem o link de aprovação e aviso no WhatsApp para os destinos", async () => {
+    await configuracoes.salvarCopiaInterna(["adm@sidim.example", "fin@sidim.example"]);
+    await configuracoes.salvarAvisosWhatsapp([{ numero: "31999990000", nome: "Administrativo" }, { numero: "120363000000000001@g.us", nome: "Relatórios" }]);
+    await configuracoes.salvarResponderPara("adm@sidim.example");
+    assert.equal(await configuracoes.lerResponderPara(), "adm@sidim.example");
+    const resumo = { relatorioId: "r-1", cliente: "Prefeitura X", sistema: "SCA", periodo: "01/11/2026 a 30/11/2026", versao: 2 };
+
+    await avisos.avisarEnvio(resumo, { emails: [{ nome: "Marta", email: "marta@cliente.example" }], whatsapp: [{ nome: "Marta", numero: "31999998888" }], anexo: null });
+    await avisos.avisarDecisao(resumo, { tipo: "aprovado", aprovadorNome: "Marta", motivo: null, em: "2026-12-04T13:00:00.000Z" });
+    await avisos.avisarDecisao(resumo, { tipo: "ajuste", aprovadorNome: "José", motivo: "Faltou a visita do dia 10", em: "2026-12-04T14:00:00.000Z" });
+
+    const emails = await db.reports.email.findMany({ orderBy: { enviadoEm: "asc" } });
+    assert.equal(emails.length, 6, "dois endereços × três avisos");
+    assert.ok(emails.every((e) => (e.botao as { url: string }).url.endsWith("/admin/relatorios/r-1") && !e.html.includes("/aprovacao/")));
+    assert.deepEqual([...new Set(emails.map((e) => e.assunto.split(":")[0]))], ["Relatório enviado", "Relatório aprovado", "Ajuste pedido no relatório"]);
+    assert.match(emails[0].html, /Marta — 31999998888 \(WhatsApp\)/);
+
+    const zap = await whatsapp.listarMensagensWhatsapp();
+    assert.equal(zap.length, 6, "dois destinos × três avisos");
+    assert.ok(zap.every((m) => m.tipo === "interno" && m.relatorioId === "r-1"));
+    assert.ok(zap.some((m) => m.texto.includes("*Relatório aprovado*") && m.texto.includes("Aprovado por Marta em 04/12/2026 10:00")));
+    assert.ok(zap.some((m) => m.texto.includes("“Faltou a visita do dia 10”")));
   });
 });

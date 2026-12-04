@@ -40,6 +40,8 @@ model Aprovador {
   nome      String
   cargo     String
   email     String              @unique
+  /// Só dígitos, com DDD (10 ou 11). Opcional: quem tem recebe o relatório também pelo WhatsApp.
+  telefone  String?
   ativo     Boolean             @default(true)
   criadoEm  DateTime            @default(now()) @map("criado_em")
   contratos ContratoAprovador[]
@@ -367,6 +369,25 @@ model Email {
 
   @@index([enviadoEm])
   @@map("emails")
+}
+
+/// Registro das mensagens de WhatsApp (Evolution API): ao cliente (relatório e link de aprovação), avisos internos e testes.
+model MensagemWhatsapp {
+  id                String   @id
+  tipo              String
+  paraNome          String   @map("para_nome")
+  paraNumero        String   @map("para_numero")
+  texto             String
+  documento         Json?
+  enviadoEm         DateTime @map("enviado_em")
+  relatorioId       String?  @map("relatorio_id")
+  situacao          String
+  idMensagem        String?  @map("id_mensagem")
+  erro              String?
+  redirecionadoPara String?  @map("redirecionado_para")
+
+  @@index([enviadoEm])
+  @@map("mensagens_whatsapp")
 }
 
 /// Item do cronograma de implantação: um estabelecimento que deve receber uma atividade (tipo de visita) e as equipes

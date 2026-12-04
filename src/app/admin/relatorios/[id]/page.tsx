@@ -12,6 +12,7 @@ import { Mudancas } from "@/components/relatorio/mudancas";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { emailReal } from "@/lib/config";
+import { whatsappReal } from "@/lib/whatsapp";
 import { buscarResumoSuporte } from "@/lib/suporte";
 import { buscarSistema } from "@/lib/repo/sistemas";
 import { congelarCronograma } from "@/lib/repo/cronograma";
@@ -51,7 +52,14 @@ function Mensagem({ sp }: { sp: Record<string, string | string[] | undefined> })
     texto = emailReal()
       ? `Versão v${Number(sp.versao) || ""} enviada: e-mail para ${total - falhas} de ${total} aprovador(es). Veja na Caixa de saída.`
       : `Versão v${Number(sp.versao) || ""} enviada: e-mail simulado para ${total} aprovador(es) (envio real desligado). Veja na Caixa de saída.`;
+    const zap = Number(sp.whatsapp) || 0;
+    if (zap) {
+      texto += whatsappReal()
+        ? ` WhatsApp para ${zap - (Number(sp.falhasWhatsapp) || 0)} de ${zap}.`
+        : ` WhatsApp registrado para ${zap} (Evolution não configurada).`;
+    }
   }
+  const falhasWhatsapp = Number(sp.falhasWhatsapp) || 0;
   if (!texto) return null;
   return (
     <>
@@ -64,6 +72,14 @@ function Mensagem({ sp }: { sp: Record<string, string | string[] | undefined> })
           <AlertTriangle />
           <AlertDescription className="text-amber-900">
             O envio falhou para {falhas} aprovador(es). A versão está emitida e os links existem; veja o motivo na Caixa de saída e use “Reenviar”.
+          </AlertDescription>
+        </Alert>
+      )}
+      {sp.ok === "enviado" && falhasWhatsapp > 0 && (
+        <Alert className="border-amber-300 bg-amber-50 text-amber-900">
+          <AlertTriangle />
+          <AlertDescription className="text-amber-900">
+            O WhatsApp falhou para {falhasWhatsapp} aprovador(es); o e-mail seguiu normalmente. Veja o motivo na Caixa de saída.
           </AlertDescription>
         </Alert>
       )}
@@ -129,7 +145,8 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/relator
             proximaVersao={r.versoes.length + 1}
             ultimaVersao={r.versoes.length}
             jaEnviada={r.status === "enviado"}
-            aprovadores={contrato.aprovadores.filter((a) => a.ativo).map((a) => ({ nome: a.nome, email: a.email }))}
+            aprovadores={contrato.aprovadores.filter((a) => a.ativo).map((a) => ({ nome: a.nome, email: a.email, telefone: a.telefone }))}
+            whatsappReal={whatsappReal()}
             visitas={c.visitas.length}
             horas={formatarMinutos(c.minutosPresenciais)}
             bloqueio={(() => {

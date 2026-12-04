@@ -37,7 +37,7 @@ Código, nomes, comentários e mensagens em **português**. Identificadores sem 
   - Mudou uma tabela da plataforma? Rode `npm run db:plataforma:ler`, revise o `git diff` de `prisma/plataforma/schema.prisma` e publique antes do deploy (a conferência do `bin/deploy` para se o arquivo estiver desatualizado).
 - **Modelo de dados:** `src/lib/types.ts` (tipos compartilhados por servidor e navegador).
 - **Regras usadas também no navegador:** `src/lib/visitas.ts` e `src/lib/regras-visita.ts` (sem `server-only`).
-- **E-mail:** `src/lib/email.ts` (todo e-mail fica registrado no banco e aparece em `/admin/emails`; o envio real é pelo SMTP). **Arquivos:** `src/lib/repo/arquivos.ts` (disco do servidor, `ARQUIVOS_DIR`).
+- **E-mail:** `src/lib/email.ts` (todo e-mail fica registrado no banco e aparece em `/admin/emails`; o envio real é pelo SMTP). **WhatsApp:** `src/lib/whatsapp.ts` (registro e trava de teste, como o e-mail) sobre `src/lib/evolution.ts` (Evolution API); avisos à equipe em `src/lib/avisos-relatorio.ts`. Nunca ponha a equipe em cópia (CC) do e-mail do cliente: ele leva o link pessoal de aprovação. **Arquivos:** `src/lib/repo/arquivos.ts` (disco do servidor, `ARQUIVOS_DIR`).
 
 ## Acesso
 

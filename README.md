@@ -416,3 +416,25 @@ SUPERSET_SENHA=<senha do usuário reports no Superset>
 - Clientes: **Painéis do Superset** (Clientes → Editar), o id de embed do painel de cada tipo daquele cliente. Um id serve a um cliente só.
 - Quem vê: a permissão `reports.paineis.ver`.
 - Ainda não entra no relatório: a imagem do painel do mês no PDF é o próximo passo.
+
+## WhatsApp e cópia interna dos e-mails (opcional)
+
+O relatório pode ir também pelo **WhatsApp** aos aprovadores que têm celular no cadastro (o mesmo link de aprovação do e-mail e o PDF),
+e a equipe da SIDIM recebe **avisos** quando um relatório é enviado, aprovado ou tem ajuste pedido: por e-mail (**cópia interna**, um
+e-mail próprio, sem o link de aprovação do cliente) e no WhatsApp (números ou grupos). O envio é pela **Evolution API**:
+
+```bash
+EVOLUTION_URL=https://<endereço da Evolution API>
+EVOLUTION_INSTANCIA=<nome da instância>
+EVOLUTION_CHAVE=<apikey; só no servidor>
+EVOLUTION_VERSAO=2                       # 1 só para a Evolution API 1.x
+WHATSAPP_REDIRECIONAR_PARA=31999999999   # opcional: trava de teste, toda mensagem vai para este número
+```
+
+- Sem as três primeiras, nada sai pelo WhatsApp: as mensagens ficam só registradas na **Caixa de saída → WhatsApp**.
+- Configurações → **WhatsApp (Evolution API)**: os destinos dos avisos (celular com DDD ou um grupo, escolhido pelo nome), **Enviar teste**.
+- Configurações → **E-mails do ReportS**: a **cópia interna** (administrativo, financeiro, gestor) e o endereço que recebe as **respostas
+  dos clientes** (responder para).
+- Aprovadores → **Celular (opcional)**: quem tem recebe também pelo WhatsApp. Na janela de envio, a opção vem marcada e dá para desmarcar.
+- Regras completas em `docs/regras.md`, "Avisos à equipe, cópia interna e respostas dos clientes".
+

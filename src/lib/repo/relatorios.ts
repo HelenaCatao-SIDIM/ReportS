@@ -49,10 +49,11 @@ const paraRelatorio = (r: Linha): Relatorio => ({
   atualizadoEm: r.atualizadoEm.toISOString(),
 });
 
-const paraLink = (t: { token: string; relatorioId: string; versao: number; aprovadorNome: string; aprovadorCargo: string; aprovadorEmail: string; criadoEm: Date; invalidadoEm: Date | null }): TokenAprovacao => ({
+const paraLink = (t: { token: string; relatorioId: string; versao: number; aprovadorId: string | null; aprovadorNome: string; aprovadorCargo: string; aprovadorEmail: string; criadoEm: Date; invalidadoEm: Date | null }): TokenAprovacao => ({
   token: t.token,
   relatorioId: t.relatorioId,
   versao: t.versao,
+  aprovadorId: t.aprovadorId,
   aprovadorNome: t.aprovadorNome,
   aprovadorCargo: t.aprovadorCargo,
   aprovadorEmail: t.aprovadorEmail,

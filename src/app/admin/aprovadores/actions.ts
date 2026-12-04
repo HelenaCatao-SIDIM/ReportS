@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { exigirPermissaoAcao } from "@/lib/dal";
 import { PERMISSOES } from "@/lib/permissoes";
-import { emailValido } from "@/lib/format";
+import { emailValido, soDigitos, telefoneValido } from "@/lib/format";
 import { atualizarAprovador, buscarAprovador, buscarAprovadorPorEmail, criarAprovador, definirAprovadorAtivo } from "@/lib/repo/aprovadores";
 import { mudancasDe, registrarAuditoria } from "@/lib/repo/auditoria";
 
 export interface AprovadorFormState {
   ok?: boolean;
-  erros?: Partial<Record<"nome" | "email", string>>;
-  valores?: { nome: string; cargo: string; email: string };
+  erros?: Partial<Record<"nome" | "email" | "telefone", string>>;
+  valores?: { nome: string; cargo: string; email: string; telefone: string | null };
 }
 
 /** Cria (aprovadorId null) ou edita um aprovador. O e-mail é único no cadastro. */
@@ -20,11 +20,14 @@ export async function salvarAprovador(aprovadorId: string | null, _: AprovadorFo
     nome: String(fd.get("nome") ?? "").trim(),
     cargo: String(fd.get("cargo") ?? "").trim(),
     email: String(fd.get("email") ?? "").trim().toLowerCase(),
+    // Só dígitos, com DDD; vazio = sem WhatsApp.
+    telefone: soDigitos(String(fd.get("telefone") ?? "")) || null,
   };
 
   const erros: NonNullable<AprovadorFormState["erros"]> = {};
   if (!d.nome) erros.nome = "Informe o nome.";
   if (!emailValido(d.email)) erros.email = "E-mail inválido.";
+  if (d.telefone && !telefoneValido(d.telefone)) erros.telefone = "Informe o celular com DDD, por exemplo (31) 99999-9999, ou deixe em branco.";
   else {
     const outro = await buscarAprovadorPorEmail(d.email);
     if (outro && outro.id !== aprovadorId) erros.email = `Este e-mail já é de ${outro.nome}.`;
@@ -40,6 +43,7 @@ export async function salvarAprovador(aprovadorId: string | null, _: AprovadorFo
         { campo: "Nome", antes: antes?.nome, depois: d.nome },
         { campo: "Cargo", antes: antes?.cargo, depois: d.cargo },
         { campo: "E-mail", antes: antes?.email, depois: d.email },
+        { campo: "Telefone", antes: antes?.telefone ?? undefined, depois: d.telefone ?? undefined },
       ]),
     });
   } else {
@@ -50,6 +54,7 @@ export async function salvarAprovador(aprovadorId: string | null, _: AprovadorFo
         { campo: "Nome", antes: undefined, depois: d.nome },
         { campo: "Cargo", antes: undefined, depois: d.cargo },
         { campo: "E-mail", antes: undefined, depois: d.email },
+        { campo: "Telefone", antes: undefined, depois: d.telefone ?? undefined },
       ]),
     });
   }

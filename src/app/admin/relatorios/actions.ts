@@ -84,10 +84,10 @@ export async function emitir(id: string): Promise<string | null> {
   redirect(`/admin/relatorios/${id}?ok=emitido&versao=${r.versao}`);
 }
 
-/** Envia por e-mail a última versão emitida aos aprovadores do contrato (também para reenviar). */
-export async function enviar(id: string): Promise<string | null> {
+/** Envia a última versão emitida aos aprovadores do contrato (também para reenviar): e-mail e, com `whatsapp`, WhatsApp a quem tem telefone. */
+export async function enviar(id: string, opcoes: { whatsapp: boolean }): Promise<string | null> {
   const usuario = await exigirPermissaoAcao(PERMISSOES.relatoriosGerenciar);
-  const r = await enviarRelatorio(id);
+  const r = await enviarRelatorio(id, { whatsapp: opcoes.whatsapp === true });
   if ("erro" in r) return r.erro ?? "Não foi possível enviar.";
   await registrarAuditoria({
     autor: usuario, entidade: "relatorio", entidadeId: id, rotulo: await rotuloRel(id), acao: "enviar",
@@ -95,9 +95,11 @@ export async function enviar(id: string): Promise<string | null> {
       { campo: "Versão", antes: undefined, depois: r.versao },
       { campo: "Destinatários", antes: undefined, depois: r.destinatarios },
       { campo: "Falhas", antes: 0, depois: r.falhas },
+      { campo: "WhatsApp", antes: undefined, depois: r.whatsapp || undefined },
+      { campo: "Falhas no WhatsApp", antes: 0, depois: r.falhasWhatsapp },
     ]),
   });
   revalidatePath("/admin/relatorios", "layout");
   revalidatePath("/admin/emails");
-  redirect(`/admin/relatorios/${id}?ok=enviado&versao=${r.versao}&destinatarios=${r.destinatarios}&falhas=${r.falhas}`);
+  redirect(`/admin/relatorios/${id}?ok=enviado&versao=${r.versao}&destinatarios=${r.destinatarios}&falhas=${r.falhas}&whatsapp=${r.whatsapp}&falhasWhatsapp=${r.falhasWhatsapp}`);
 }
