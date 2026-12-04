@@ -13,7 +13,7 @@ const INCLUIR = { aprovadores: { orderBy: { ordem: "asc" }, include: { aprovador
 
 type Linha = Awaited<ReturnType<typeof reports.contrato.findFirstOrThrow<{ include: typeof INCLUIR }>>>;
 
-const paraAprovador = (a: Linha["aprovadores"][number]["aprovador"]): Aprovador => ({ id: a.id, nome: a.nome, cargo: a.cargo, email: a.email, ativo: a.ativo });
+const paraAprovador = (a: Linha["aprovadores"][number]["aprovador"]): Aprovador => ({ id: a.id, nome: a.nome, cargo: a.cargo, email: a.email, telefone: a.telefone, ativo: a.ativo });
 
 /** Contrato com cliente, sistema e aprovadores resolvidos. */
 export interface ContratoDetalhado extends Contrato {

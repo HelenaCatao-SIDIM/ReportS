@@ -33,6 +33,8 @@ export interface Aprovador {
   cargo: string;
   /** Único no cadastro (minúsculas). */
   email: string;
+  /** Só dígitos, com DDD (10 ou 11). Opcional: quem tem recebe o relatório também pelo WhatsApp. */
+  telefone: string | null;
   ativo: boolean;
 }
 
@@ -552,6 +554,8 @@ export interface TokenAprovacao {
   token: string;
   relatorioId: string;
   versao: number;
+  /** Aprovador do cadastro (null em links antigos, de antes do cadastro próprio). */
+  aprovadorId: string | null;
   aprovadorNome: string;
   aprovadorCargo: string;
   aprovadorEmail: string;

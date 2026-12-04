@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { emailRedirecionarPara, emailReal, emailRemetente, smtp } from "@/lib/config";
 import { reports } from "@/lib/db";
 import { lerArquivo } from "@/lib/repo/arquivos";
+import { lerResponderPara } from "@/lib/repo/configuracoes";
 
 /*
  * Envio de e-mail. Com EMAIL_REAL=true e o SMTP configurado, envia de verdade;
@@ -141,8 +142,11 @@ async function enviarPorSmtp(e: NovoEmail, destino: string | null): Promise<stri
     greetingTimeout: 10_000,
     socketTimeout: 30_000,
   });
+  // Respostas dos clientes vão para o endereço configurado (Administração → Configurações); o remetente não muda.
+  const responderPara = await lerResponderPara();
   const mensagem = {
     from: emailRemetente(),
+    replyTo: responderPara ?? undefined,
     to: destino ?? e.para.email,
     subject: destino ? `[TESTE → ${e.para.nome} <${e.para.email}>] ${e.assunto}` : e.assunto,
     html: htmlCompleto(e),
