@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { fazerCheckin, criarEstabelecimentoNoLocal, type CheckinState } from "./actions";
 import { useAcao } from "@/components/form/use-acao";
 import { selectClass } from "@/components/form/campo";
+import { CampoBusca } from "@/components/form/campo-busca";
 import { PendenciasCronograma } from "@/components/cronograma/pendencias-cronograma";
 import { FotoCampo } from "@/components/tecnico/foto-campo";
 import { guardarRascunho, lerRascunho } from "@/components/tecnico/rascunho";
@@ -308,24 +309,21 @@ export function CheckinForm({
           <Label htmlFor="unidadeId" className="mb-1.5">
             Estabelecimento
           </Label>
-          <select
+          <CampoBusca
             id="unidadeId"
             name="unidadeId"
-            value={unidadeId}
-            disabled={!cliente}
-            onChange={(ev) => {
-              setUnidadeId(ev.target.value);
-              aoMudarLocal(contratoId, ev.target.value);
+            opcoes={unidadesDoCliente.map((u) => ({ id: u.id, nome: u.nome }))}
+            valor={unidadeId}
+            desabilitado={!cliente}
+            invalido={!!e.unidade}
+            placeholder="Busque o estabelecimento pelo nome"
+            placeholderDesabilitado="Escolha o cliente primeiro"
+            textoVazio="Nenhum estabelecimento encontrado."
+            onEscolher={(uId) => {
+              setUnidadeId(uId);
+              aoMudarLocal(contratoId, uId);
             }}
-            className={select}
-          >
-            <option value="">{cliente ? "Escolha o estabelecimento" : "Escolha o cliente primeiro"}</option>
-            {unidadesDoCliente.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.nome}
-              </option>
-            ))}
-          </select>
+          />
           {unidade?.endereco && (
             <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="size-3" />
