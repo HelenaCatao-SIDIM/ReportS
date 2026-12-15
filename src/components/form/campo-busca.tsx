@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
 import { normalizar } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,9 @@ export interface OpcaoBusca {
  * Escolha de uma opção de uma lista **já carregada**, com busca por texto (digita e filtra). Serve bem no celular, onde o
  * `<select>` nativo abre o seletor do sistema e não deixa digitar — aí, com muitas opções, só rolando a lista inteira.
  * Controlado: `valor` é o id escolhido (""=nenhum) e `onEscolher` avisa a troca. Envia o id no campo oculto `name`.
+ *
+ * A lista aberta é desenhada num **portal no `body`** com posição fixa ancorada no campo: assim ela não é cortada por
+ * um ancestral com `overflow` escondido (os cards do formulário têm), e fica por cima de tudo.
  */
 export function CampoBusca({
   id,
@@ -44,8 +48,10 @@ export function CampoBusca({
   const [termo, setTermo] = useState("");
   const [aberto, setAberto] = useState(false);
   const [ativo, setAtivo] = useState(0);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; maxH: number } | null>(null);
   const listaId = useId();
   const caixa = useRef<HTMLDivElement>(null);
+  const lista = useRef<HTMLUListElement>(null);
 
   const escolhida = opcoes.find((o) => o.id === valor) ?? null;
 
@@ -55,6 +61,34 @@ export function CampoBusca({
     const base = n ? opcoes.filter((o) => normalizar(o.nome).includes(n)) : opcoes;
     return base.slice(0, 50);
   }, [termo, opcoes]);
+
+  // Ancora a lista logo abaixo do campo; a altura cabe no que sobra até o fim da tela.
+  const posicionar = useCallback(() => {
+    const el = caixa.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const espacoAbaixo = window.innerHeight - r.bottom - 8;
+    setPos({ left: r.left, top: r.bottom + 4, width: r.width, maxH: Math.max(140, Math.min(288, espacoAbaixo)) });
+  }, []);
+
+  // Enquanto aberto: reposiciona ao rolar/redimensionar e fecha ao tocar fora do campo e da lista.
+  useEffect(() => {
+    if (!aberto) return;
+    posicionar();
+    const aoMover = () => posicionar();
+    const aoApontar = (ev: PointerEvent) => {
+      const alvo = ev.target as Node;
+      if (!caixa.current?.contains(alvo) && !lista.current?.contains(alvo)) setAberto(false);
+    };
+    window.addEventListener("scroll", aoMover, true);
+    window.addEventListener("resize", aoMover);
+    document.addEventListener("pointerdown", aoApontar, true);
+    return () => {
+      window.removeEventListener("scroll", aoMover, true);
+      window.removeEventListener("resize", aoMover);
+      document.removeEventListener("pointerdown", aoApontar, true);
+    };
+  }, [aberto, posicionar]);
 
   function escolher(o: OpcaoBusca) {
     onEscolher(o.id);
@@ -93,13 +127,7 @@ export function CampoBusca({
   }
 
   return (
-    <div
-      className="relative"
-      ref={caixa}
-      onBlur={(e) => {
-        if (!caixa.current?.contains(e.relatedTarget as Node | null)) setAberto(false);
-      }}
-    >
+    <div className="relative" ref={caixa}>
       <input type="hidden" name={name} value={valor} />
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
@@ -135,34 +163,38 @@ export function CampoBusca({
         }}
         className="h-11 pl-9 text-base"
       />
-      {aberto && !desabilitado && (
-        <ul
-          id={listaId}
-          role="listbox"
-          className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border bg-popover p-1 text-base shadow-md"
-        >
-          {filtradas.length === 0 ? (
-            <li className="px-2 py-2 text-muted-foreground">{textoVazio}</li>
-          ) : (
-            filtradas.map((o, i) => (
-              <li
-                key={o.id}
-                role="option"
-                aria-selected={i === ativo}
-                // mousedown antes do blur do input: mantém o foco e escolhe sem fechar antes da hora.
-                onMouseDown={(ev) => {
-                  ev.preventDefault();
-                  escolher(o);
-                }}
-                onMouseEnter={() => setAtivo(i)}
-                className={cn("cursor-pointer rounded-md px-2 py-2", (i === ativo || o.id === valor) && "bg-muted")}
-              >
-                {o.nome}
-              </li>
-            ))
-          )}
-        </ul>
-      )}
+      {aberto && !desabilitado && pos &&
+        createPortal(
+          <ul
+            ref={lista}
+            id={listaId}
+            role="listbox"
+            style={{ position: "fixed", left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxH, zIndex: 9999 }}
+            className="overflow-y-auto rounded-lg border bg-popover p-1 text-base text-popover-foreground shadow-md"
+          >
+            {filtradas.length === 0 ? (
+              <li className="px-2 py-2 text-muted-foreground">{textoVazio}</li>
+            ) : (
+              filtradas.map((o, i) => (
+                <li
+                  key={o.id}
+                  role="option"
+                  aria-selected={i === ativo}
+                  // mousedown antes do blur do input: mantém o foco e escolhe sem fechar antes da hora.
+                  onMouseDown={(ev) => {
+                    ev.preventDefault();
+                    escolher(o);
+                  }}
+                  onMouseEnter={() => setAtivo(i)}
+                  className={cn("cursor-pointer rounded-md px-2 py-2", (i === ativo || o.id === valor) && "bg-muted")}
+                >
+                  {o.nome}
+                </li>
+              ))
+            )}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }
