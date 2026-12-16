@@ -19,6 +19,7 @@ import { agendarCepPendente, locaisPendentes } from "@/lib/cep-visitas";
 import { horaDoServidor } from "@/lib/agora";
 import { AtualizarEnquantoPendente } from "@/components/visita/atualizar-enquanto-pendente";
 import { AcoesRelatorio } from "./acoes-relatorio";
+import { ExcluirRelatorio } from "./excluir-relatorio";
 
 export default function RelatorioPage({ params, searchParams }: PageProps<"/admin/relatorios/[id]">) {
   return (
@@ -122,22 +123,28 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/relator
             {r.versoes.length > 0 && ` · versão v${r.versoes.length}`} · atualizado em {formatarDataHora(r.atualizadoEm)}
           </p>
         </div>
-        {editavel && (
-          <AcoesRelatorio
+        <div className="flex flex-col items-end gap-2">
+          {editavel && (
+            <AcoesRelatorio
+              id={r.id}
+              proximaVersao={r.versoes.length + 1}
+              ultimaVersao={r.versoes.length}
+              jaEnviada={r.status === "enviado"}
+              aprovadores={contrato.aprovadores.filter((a) => a.ativo).map((a) => ({ nome: a.nome, email: a.email }))}
+              visitas={c.visitas.length}
+              horas={formatarMinutos(c.minutosPresenciais)}
+              bloqueio={(() => {
+                const pode = conteudoParaEmitir(c.visitas.length, dados.suporte);
+                return pode.ok ? null : pode.motivo;
+              })()}
+            />
+          )}
+          <ExcluirRelatorio
             id={r.id}
-            podeExcluir={r.status === "rascunho" && r.versoes.length === 0}
-            proximaVersao={r.versoes.length + 1}
-            ultimaVersao={r.versoes.length}
-            jaEnviada={r.status === "enviado"}
-            aprovadores={contrato.aprovadores.filter((a) => a.ativo).map((a) => ({ nome: a.nome, email: a.email }))}
-            visitas={c.visitas.length}
-            horas={formatarMinutos(c.minutosPresenciais)}
-            bloqueio={(() => {
-              const pode = conteudoParaEmitir(c.visitas.length, dados.suporte);
-              return pode.ok ? null : pode.motivo;
-            })()}
+            emitido={r.versoes.length > 0}
+            resumo={`${cliente.nome} · ${contrato.sistemaNome} · ${formatarDataCurta(r.de)} a ${formatarDataCurta(r.ate)}${r.versoes.length ? ` · v${r.versoes.length}` : ""}`}
           />
-        )}
+        </div>
       </div>
 
       <Mensagem sp={sp} />

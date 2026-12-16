@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { exigirPermissaoAcao } from "@/lib/dal";
 import { PERMISSOES } from "@/lib/permissoes";
 import { buscarContrato } from "@/lib/repo/contratos";
-import { atualizarVisitasDoRascunho, buscarRelatorio, criarRascunho, excluirRascunho } from "@/lib/repo/relatorios";
+import { atualizarVisitasDoRascunho, buscarRelatorio, criarRascunho, excluirRelatorio } from "@/lib/repo/relatorios";
 import { emitirRelatorio, enviarRelatorio } from "@/lib/emissao";
 import { limparCacheSuporte } from "@/lib/suporte";
 import { mudancasDe, registrarAuditoria } from "@/lib/repo/auditoria";
@@ -61,10 +61,24 @@ export async function recalcularVisitas(id: string) {
   redirect(`/admin/relatorios/${id}?ok=atualizado&antes=${antes}&depois=${depois}`);
 }
 
-export async function apagarRascunho(id: string) {
+export interface ExclusaoRelatorioState {
+  erro?: string;
+}
+
+/**
+ * Exclui de vez um relatório, em qualquer situação (rascunho, emitido, enviado ou aprovado). Pede a palavra EXCLUIR
+ * digitada, porque apaga todas as versões e o histórico e não dá para desfazer. As visitas que ficavam só neste
+ * relatório voltam a poder ser corrigidas e excluídas.
+ */
+export async function excluirRelatorioAcao(id: string, _: ExclusaoRelatorioState, fd: FormData): Promise<ExclusaoRelatorioState> {
   const usuario = await exigirPermissaoAcao(PERMISSOES.relatoriosGerenciar);
+  if (String(fd.get("confirmar") ?? "").trim().toUpperCase() !== "EXCLUIR") return { erro: "Digite EXCLUIR para confirmar." };
+
+  // Guarda o rótulo antes de apagar: depois o relatório não existe mais para consultar.
   const rotulo = await rotuloRel(id);
-  await excluirRascunho(id);
+  const apagou = await excluirRelatorio(id);
+  if (!apagou) return { erro: "Relatório não encontrado (talvez já tenha sido excluído)." };
+
   await registrarAuditoria({ autor: usuario, entidade: "relatorio", entidadeId: id, rotulo, acao: "excluir" });
   revalidatePath("/admin/relatorios", "layout");
   revalidatePath("/admin/visitas", "layout");

@@ -47,13 +47,13 @@ test("coluna nova obrigatória sem valor padrão falha em tabela com linhas; com
   assert.deepEqual(analisarSql(`ALTER TABLE "visitas" ADD COLUMN "nota" INTEGER;`), []);
 });
 
-test("todas as migrações que já estão no repositório: só a que apaga a chave antiga do n8n é perigosa", () => {
+test("todas as migrações que já estão no repositório: perigosas são a que apaga a chave antiga do n8n e a que remove visitas.relatorio_id", () => {
   const pasta = join(process.cwd(), "prisma/reports/migrations");
   const perigosas = readdirSync(pasta, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .filter((d) => analisarSql(readFileSync(join(pasta, d.name, "migration.sql"), "utf8")).length > 0)
     .map((d) => d.name);
-  assert.deepEqual(perigosas, ["20261105190000_remove_chave_n8n"]);
+  assert.deepEqual(perigosas, ["20261105190000_remove_chave_n8n", "20261216120000_relatorio_visitas_nn"]);
 });
 
 test("compara dois commits: migração nova segura, perigosa, e migração antiga mexida", () => {

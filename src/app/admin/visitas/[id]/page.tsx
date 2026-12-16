@@ -38,7 +38,7 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/visitas
   agendarCepPendente(v, await horaDoServidor());
   const podeCorrigir = v.status === "encerrada" && !v.travada;
   // Excluir é só para visitas encerradas que não estão em nenhum relatório (senão quebraria o relatório).
-  const podeExcluir = v.status === "encerrada" && v.relatorioId === null;
+  const podeExcluir = v.status === "encerrada" && v.relatorioIds.length === 0;
 
   return (
     <div className="space-y-6">

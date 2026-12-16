@@ -179,7 +179,7 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     assert.equal(await visitas.excluirVisita(v.id), "em_relatorio", "visita em relatório não pode ser excluída");
 
     // Fora do relatório: excluída de vez.
-    await relatorios.excluirRascunho(r.relatorio.id);
+    await relatorios.excluirRelatorio(r.relatorio.id);
     assert.equal(await visitas.excluirVisita(v.id), "ok");
     assert.equal(await visitas.buscarVisita(v.id), null, "a visita some");
     assert.equal(await db.reports.alteracaoVisita.count({ where: { visitaId: v.id } }), 0, "o histórico some junto");
@@ -460,8 +460,10 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     assert.ok("relatorio" in criado, "erro" in criado ? criado.erro : "");
     assert.deepEqual(criado.relatorio.visitaIds, []);
     assert.equal((await relatorios.montarConteudo(criado.relatorio.id))!.visitas.length, 0);
-    assert.ok("erro" in (await relatorios.criarRascunho(contratoId, "1990-01-15", "1990-02-15")), "o período sobreposto continua recusado");
-    await relatorios.excluirRascunho(criado.relatorio.id);
+    const sobreposto = await relatorios.criarRascunho(contratoId, "1990-01-15", "1990-02-15");
+    assert.ok("relatorio" in sobreposto, "o período sobreposto agora é permitido");
+    await relatorios.excluirRelatorio(sobreposto.relatorio.id);
+    await relatorios.excluirRelatorio(criado.relatorio.id);
   });
 
   test("relatório: emitir não envia, nova versão a qualquer momento, envio à parte, primeira decisão vale e as visitas travam", async () => {
@@ -472,7 +474,10 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     assert.ok("relatorio" in criado);
     const r = criado.relatorio;
     assert.deepEqual(r.visitaIds, [v.id]);
-    assert.ok("erro" in (await relatorios.criarRascunho(contratoId, hoje, hoje)), "período sobreposto é recusado");
+    const paralelo = await relatorios.criarRascunho(contratoId, hoje, hoje);
+    assert.ok("relatorio" in paralelo, "período sobreposto é permitido");
+    assert.deepEqual(paralelo.relatorio.visitaIds, [v.id], "a mesma visita entra nos dois relatórios");
+    await relatorios.excluirRelatorio(paralelo.relatorio.id);
     const nova = async () =>
       relatorios.registrarEmissao(r.id, { conteudo: relatorios.congelar((await relatorios.montarConteudo(r.id))!), pdfUrl: "/arquivos/pdf", pdfTamanho: 10, emitidoEm: new Date().toISOString() });
 
@@ -553,13 +558,41 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     assert.equal((await relatorios.buscarRelatorio(id))!.status, "emitido", "a falha no envio não muda o status");
   });
 
-  test("excluir rascunho libera as visitas", async () => {
+  test("excluir relatório libera as visitas", async () => {
     const v = await checkin();
     await encerrar(v.id);
     const criado = await relatorios.criarRascunho(contratoId, "2000-01-01", new Date().toISOString().slice(0, 10));
     assert.ok("relatorio" in criado);
-    await relatorios.excluirRascunho(criado.relatorio.id);
-    assert.equal((await visitas.buscarVisita(v.id))?.relatorioId, null);
+    await relatorios.excluirRelatorio(criado.relatorio.id);
+    assert.deepEqual((await visitas.buscarVisita(v.id))?.relatorioIds, []);
+  });
+
+  test("relatório: a mesma visita entra em vários; excluir o aprovado destrava a visita e não mexe no outro", async () => {
+    const v = await checkin();
+    await encerrar(v.id);
+    const hoje = new Date().toISOString().slice(0, 10);
+    const a = await relatorios.criarRascunho(contratoId, "2000-01-01", hoje);
+    const b = await relatorios.criarRascunho(contratoId, "2000-01-01", hoje);
+    assert.ok("relatorio" in a && "relatorio" in b);
+    assert.deepEqual(a.relatorio.visitaIds, [v.id]);
+    assert.deepEqual(b.relatorio.visitaIds, [v.id], "a mesma visita entra nos dois");
+
+    // Aprova o relatório A → a visita trava.
+    const emitido = await relatorios.registrarEmissao(a.relatorio.id, {
+      conteudo: relatorios.congelar((await relatorios.montarConteudo(a.relatorio.id))!), pdfUrl: "/arquivos/pdf", pdfTamanho: 10, emitidoEm: new Date().toISOString(),
+    });
+    assert.equal(emitido.versao.numero, 1);
+    const env = await relatorios.registrarEnvio(a.relatorio.id);
+    assert.ok((await relatorios.registrarDecisao(env.links[0].token, "aprovado", null)).ok);
+    assert.equal((await visitas.buscarVisita(v.id))?.travada, true);
+
+    // Excluir o aprovado: destrava a visita; o relatório B segue com ela.
+    assert.equal(await relatorios.excluirRelatorio(a.relatorio.id), true);
+    assert.equal(await relatorios.buscarRelatorio(a.relatorio.id), null, "o relatório some");
+    assert.equal((await visitas.buscarVisita(v.id))?.travada, false, "a visita destrava");
+    assert.deepEqual((await visitas.buscarVisita(v.id))?.relatorioIds, [b.relatorio.id], "continua só no B");
+    assert.deepEqual((await relatorios.buscarRelatorio(b.relatorio.id))!.visitaIds, [v.id], "o relatório B fica intacto");
+    await relatorios.excluirRelatorio(b.relatorio.id);
   });
 
   test("equipes: nome sem repetir (acento e maiúsculas), temas mínimos trocados na edição e inativação", async () => {

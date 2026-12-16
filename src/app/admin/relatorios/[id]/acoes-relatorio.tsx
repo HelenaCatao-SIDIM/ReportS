@@ -1,16 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AlertCircle, FileDown, FilePlus2, Loader2, Mail, RefreshCw, Send, Trash2 } from "lucide-react";
-import { apagarRascunho, emitir, enviar, recalcularVisitas } from "../actions";
+import { AlertCircle, FileDown, FilePlus2, Loader2, Mail, RefreshCw, Send } from "lucide-react";
+import { emitir, enviar, recalcularVisitas } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 interface Props {
   id: string;
-  /** Rascunho nunca emitido pode ser excluído. */
-  podeExcluir: boolean;
   /** Número da versão que a próxima emissão vai criar (1 para a primeira). */
   proximaVersao: number;
   /** Última versão já emitida (0 se nenhuma). */
@@ -24,8 +22,8 @@ interface Props {
   bloqueio: string | null;
 }
 
-/** Ações do relatório até a aprovação: atualizar, baixar prévia, excluir rascunho, emitir uma versão (sem enviar) e enviar por e-mail. */
-export function AcoesRelatorio({ id, podeExcluir, proximaVersao, ultimaVersao, jaEnviada, aprovadores, visitas, horas, bloqueio }: Props) {
+/** Ações do relatório até a aprovação: atualizar, baixar prévia, emitir uma versão (sem enviar) e enviar por e-mail. (Excluir fica à parte, em ExcluirRelatorio, porque vale também depois da aprovação.) */
+export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, aprovadores, visitas, horas, bloqueio }: Props) {
   const [pendente, start] = useTransition();
   const [dialogo, setDialogo] = useState<"emitir" | "enviar" | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -51,16 +49,6 @@ export function AcoesRelatorio({ id, podeExcluir, proximaVersao, ultimaVersao, j
           <FileDown />
           Baixar prévia
         </Button>
-        {podeExcluir && (
-          <Button
-            variant="ghost"
-            disabled={pendente}
-            onClick={() => confirm("Excluir este rascunho? As visitas ficam livres para outro relatório.") && start(() => apagarRascunho(id))}
-          >
-            <Trash2 />
-            Excluir rascunho
-          </Button>
-        )}
         <Button variant={ultimaVersao > 0 ? "outline" : "default"} disabled={pendente || !!bloqueio} onClick={() => setDialogo("emitir")}>
           <FilePlus2 />
           Emitir v{proximaVersao}
