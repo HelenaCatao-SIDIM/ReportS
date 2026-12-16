@@ -357,8 +357,8 @@ export interface Visita {
   pendencias: string;
   proximosPassos: string;
   encerradaPelaAdministracao: boolean;
-  /** Relatório em que a visita foi incluída. */
-  relatorioId: string | null;
+  /** Relatórios em que a visita entra (todos os que cobrem o dia dela). */
+  relatorioIds: string[];
   historico: AlteracaoVisita[];
 }
 

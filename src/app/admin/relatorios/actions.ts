@@ -67,7 +67,7 @@ export interface ExclusaoRelatorioState {
 
 /**
  * Exclui o relatório em qualquer situação (rascunho, emitido, enviado, com ajuste pedido ou aprovado). Apaga de vez as versões e os
- * links de aprovação e libera as visitas. Pede a palavra EXCLUIR digitada, porque não dá para desfazer.
+ * links de aprovação; as visitas não são apagadas. Pede a palavra EXCLUIR digitada, porque não dá para desfazer.
  */
 export async function excluirRelatorioAcao(id: string, _: ExclusaoRelatorioState, fd: FormData): Promise<ExclusaoRelatorioState> {
   const usuario = await exigirPermissaoAcao(PERMISSOES.relatoriosGerenciar);

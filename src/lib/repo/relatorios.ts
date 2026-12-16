@@ -11,13 +11,13 @@ import { buscarVisitasDetalhadas, candidatasParaRelatorio, vincularAoRelatorio, 
 
 /*
  * Relatórios, versões emitidas e links de aprovação — banco do ReportS.
- * As visitas do relatório são as que apontam para ele (visitas.relatorio_id); cada versão guarda as suas e o
+ * As visitas do relatório são as ligadas a ele em relatorio_visitas (a mesma visita pode estar em vários); cada versão guarda as suas e o
  * conteúdo congelado na emissão. O período é guardado como data (AAAA-MM-DD, horário de Brasília).
  */
 
 const INCLUIR = {
   versoes: { orderBy: { numero: "asc" } },
-  visitas: { select: { id: true }, orderBy: { entrada: "asc" } },
+  visitas: { select: { visitaId: true }, orderBy: { visita: { entrada: "asc" } } },
 } as const;
 
 type Linha = Prisma.RelatorioGetPayload<{ include: typeof INCLUIR }>;
@@ -43,7 +43,7 @@ const paraRelatorio = (r: Linha): Relatorio => ({
   de: dia(r.de),
   ate: dia(r.ate),
   status: r.status as StatusRelatorio,
-  visitaIds: r.visitas.map((v) => v.id),
+  visitaIds: r.visitas.map((v) => v.visitaId),
   versoes: r.versoes.map(paraVersao),
   criadoEm: r.criadoEm.toISOString(),
   atualizadoEm: r.atualizadoEm.toISOString(),
@@ -112,34 +112,43 @@ const periodosDoContrato = async (contratoId: string): Promise<PeriodoDoRelatori
     status: r.status as StatusRelatorio,
   }));
 
-/**
- * Ids das visitas que cabem no relatório. Os períodos dos relatórios do contrato podem se cruzar, mas cada visita fica em um relatório
- * só: ver `visitaCabeNoRelatorio`.
- */
-const idsElegiveis = async (r: Pick<Relatorio, "contratoId" | "de" | "ate" | "id">) => {
+/** Visitas que entram no relatório (ver `visitaCabeNoRelatorio`), com o dia de cada uma, e os períodos do contrato. */
+const selecionarVisitas = async (r: Pick<Relatorio, "contratoId" | "de" | "ate" | "id">) => {
   const [candidatas, todos] = await Promise.all([candidatasParaRelatorio(r.contratoId, fimDoDia(r.ate)), periodosDoContrato(r.contratoId)]);
   const este: PeriodoDoRelatorio = { id: r.id, de: r.de, ate: r.ate, status: "rascunho" };
-  return candidatas
-    .filter((v) => visitaCabeNoRelatorio({ dia: dataLocal(new Date(v.entrada).getTime()), relatorioId: v.relatorioId }, este, todos))
-    .map((v) => v.id);
+  const visitas = candidatas
+    .map((v) => ({ id: v.id, dia: dataLocal(new Date(v.entrada).getTime()), relatorioIds: v.relatorioIds }))
+    .filter((v) => visitaCabeNoRelatorio(v, este, todos));
+  return { visitas, todos };
 };
 
 /**
- * Cria o rascunho e reserva as visitas. O período pode cruzar o de outro relatório do contrato (ex.: um de setembro a dezembro e
- * depois um por mês). Período sem visitas é permitido (cliente que só teve chamados de suporte): quem barra a emissão é
- * `conteudoParaEmitir`.
+ * Grava as visitas do relatório. Quem tinha uma delas só como "Período anterior" a devolve, porque agora há um relatório que cobre o
+ * dia dela; relatório aprovado não muda. Quem também cobre o dia continua com ela.
+ */
+async function gravarVisitas(r: Pick<Relatorio, "id" | "de">, { visitas, todos }: Awaited<ReturnType<typeof selecionarVisitas>>, tx: Prisma.TransactionClient) {
+  await vincularAoRelatorio(r.id, visitas.map((v) => v.id), tx);
+  for (const outro of todos.filter((p) => p.id !== r.id)) {
+    const sobras = visitas.filter((v) => v.dia >= r.de && v.dia < outro.de && v.relatorioIds.includes(outro.id)).map((v) => v.id);
+    if (sobras.length) await tx.relatorioVisita.deleteMany({ where: { relatorioId: outro.id, visitaId: { in: sobras }, relatorio: { status: { not: "aprovado" } } } });
+  }
+}
+
+/**
+ * Cria o rascunho com as visitas. O período pode cruzar o de outro relatório do contrato (ex.: um de setembro a dezembro e depois um
+ * por mês): todo relatório que cobre o dia de uma visita a leva. Período sem visitas é permitido (cliente que só teve chamados de
+ * suporte): quem barra a emissão é `conteudoParaEmitir`.
  */
 export async function criarRascunho(contratoId: string, de: string, ate: string): Promise<{ relatorio: Relatorio } | { erro: string }> {
   const contrato = await buscarContrato(contratoId);
   if (!contrato) return { erro: "Contrato não encontrado." };
 
   const id = crypto.randomUUID();
-  const ids = await idsElegiveis({ contratoId, de, ate, id });
+  const selecao = await selecionarVisitas({ contratoId, de, ate, id });
 
   await reports.$transaction(async (tx) => {
     await tx.relatorio.create({ data: { id, clienteId: idPlataforma(contrato.clienteId)!, contratoId, de: data(de), ate: data(ate), status: "rascunho" } });
-    // Não leva visita de relatório aprovado (outra pessoa pode ter aprovado ou criado um relatório ao mesmo tempo).
-    await vincularAoRelatorio(id, ids, tx);
+    await gravarVisitas({ id, de }, selecao, tx);
   });
   return { relatorio: (await buscarRelatorio(id))! };
 }
@@ -149,12 +158,12 @@ export async function atualizarVisitasDoRascunho(id: string): Promise<{ antes: n
   const r = await buscarRelatorio(id);
   if (!r || !podeAtualizarRelatorio(r.status)) throw new Error("Relatório aprovado não pode ser atualizado");
   const antes = r.visitaIds.length;
-  const ids = await idsElegiveis(r);
+  const selecao = await selecionarVisitas(r);
   await reports.$transaction(async (tx) => {
-    await vincularAoRelatorio(r.id, ids, tx);
+    await gravarVisitas(r, selecao, tx);
     await tx.relatorio.update({ where: { id }, data: { atualizadoEm: new Date() } });
   });
-  return { antes, depois: (await buscarRelatorio(id))?.visitaIds.length ?? ids.length };
+  return { antes, depois: selecao.visitas.length };
 }
 
 /** Relatórios do mesmo contrato cujo período cruza o deste (para avisar na tela). */
@@ -169,7 +178,8 @@ export async function relatoriosQueCruzam(r: Pick<Relatorio, "id" | "contratoId"
 
 /**
  * Exclui o relatório em qualquer situação (rascunho, emitido, enviado, ajuste pedido ou aprovado): apaga as versões e os links de
- * aprovação e libera as visitas. Devolve false se ele não existe mais. Não dá para desfazer; quem chama confirma antes.
+ * aprovação. As visitas não são apagadas (e continuam nos outros relatórios em que estão). Devolve false se ele não existe mais. Não dá
+ * para desfazer; quem chama confirma antes.
  */
 export async function excluirRelatorio(id: string): Promise<boolean> {
   return reports.$transaction(async (tx) => {

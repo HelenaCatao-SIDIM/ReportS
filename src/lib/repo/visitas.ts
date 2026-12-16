@@ -29,7 +29,7 @@ const INCLUIR = {
   tecnicos: { orderBy: { convidadoEm: "asc" } },
   estabelecimento: { select: { nome: true } },
   contrato: { select: { sistemaDoClienteId: true } },
-  relatorio: { select: { status: true } },
+  relatorios: { select: { relatorioId: true, relatorio: { select: { status: true } } } },
 } as const;
 
 type Linha = Prisma.VisitaGetPayload<{ include: typeof INCLUIR }>;
@@ -87,7 +87,7 @@ const paraVisita = (v: Linha): Visita => ({
   pendencias: v.pendencias,
   proximosPassos: v.proximosPassos,
   encerradaPelaAdministracao: v.encerradaPelaAdministracao,
-  relatorioId: v.relatorioId,
+  relatorioIds: v.relatorios.map((r) => r.relatorioId),
   historico: v.alteracoes.map(paraAlteracao),
 });
 
@@ -160,7 +160,7 @@ async function detalharTodas(linhas: Linha[]): Promise<VisitaDetalhada[]> {
       unidadeNome: linha.estabelecimento.nome,
       equipes: v.equipeIds.map((id) => equipes.get(id) ?? "—").sort((a, b) => a.localeCompare(b, "pt-BR")),
       temas: temas.filter((t) => v.temaIds.includes(t.id)),
-      travada: linha.relatorio?.status === "aprovado",
+      travada: linha.relatorios.some((r) => r.relatorio.status === "aprovado"),
       conjunta: linha.tecnicos.length > 0,
       tecnicos: [
         contribuicaoPrincipal(v, principalNome),
@@ -329,7 +329,7 @@ export async function corrigirPelaAdministracao(id: string, c: CorrecaoVisita, a
   await reports.$transaction(async (tx) => {
     // Só grava se a visita continua encerrada e fora de relatório aprovado.
     const { count } = await tx.visita.updateMany({
-      where: { id, status: "encerrada", OR: [{ relatorioId: null }, { relatorio: { status: { not: "aprovado" } } }] },
+      where: { id, status: "encerrada", relatorios: { none: { relatorio: { status: "aprovado" } } } },
       data: {
         entrada: new Date(c.entrada),
         saida: new Date(c.saida),
@@ -708,21 +708,21 @@ export async function removerPresenca(id: string, tecnicoId: string, participant
 export type ResultadoExclusao = "ok" | "nao_encontrada" | "nao_encerrada" | "em_relatorio";
 
 /**
- * Exclui de vez uma visita encerrada que não está em nenhum relatório (`relatorioId` nulo cobre rascunho, versões emitidas e
+ * Exclui de vez uma visita encerrada que não está em nenhum relatório (nem rascunho, nem emitido, nem
  * aprovadas). Apaga os filhos — presenças, temas, equipes e histórico — na mesma transação. As fotos no disco ficam
  * (podem ser de uma versão de relatório já emitida; é o mesmo que a correção faz). Não dá para desfazer.
  */
 export async function excluirVisita(id: string): Promise<ResultadoExclusao> {
-  const v = await reports.visita.findUnique({ where: { id }, select: { status: true, relatorioId: true } });
+  const v = await reports.visita.findUnique({ where: { id }, select: { status: true, _count: { select: { relatorios: true } } } });
   if (!v) return "nao_encontrada";
   if (v.status !== "encerrada") return "nao_encerrada";
-  if (v.relatorioId) return "em_relatorio";
+  if (v._count.relatorios) return "em_relatorio";
   return reports.$transaction(async (tx) => {
     // Confere de novo dentro da transação (outro processo pode ter vinculado a visita a um relatório nesse meio-tempo).
-    const atual = await tx.visita.findUnique({ where: { id }, select: { status: true, relatorioId: true } });
+    const atual = await tx.visita.findUnique({ where: { id }, select: { status: true, _count: { select: { relatorios: true } } } });
     if (!atual) return "nao_encontrada";
     if (atual.status !== "encerrada") return "nao_encerrada";
-    if (atual.relatorioId) return "em_relatorio";
+    if (atual._count.relatorios) return "em_relatorio";
     await tx.presenca.deleteMany({ where: { visitaId: id } });
     await tx.visitaTema.deleteMany({ where: { visitaId: id } });
     await tx.visitaEquipe.deleteMany({ where: { visitaId: id } });
@@ -810,23 +810,22 @@ export async function listarDoTecnico(tecnicoId: string, f: { de?: string; ate?:
 // ---------- Relatórios ----------
 
 /**
- * Visitas encerradas do contrato com entrada até `ate` (ISO) e o relatório em que cada uma está agora, se estiver em algum. Quem decide
- * quais entram em um relatório é `visitaCabeNoRelatorio` (regras-relatorio.ts), que olha o período de todos os relatórios do contrato.
+ * Visitas encerradas do contrato com entrada até `ate` (ISO) e os relatórios em que cada uma está agora. Quem decide quais entram
+ * em um relatório é `visitaCabeNoRelatorio` (regras-relatorio.ts), que olha o período de todos os relatórios do contrato.
  */
-export async function candidatasParaRelatorio(contratoId: string, ate: string): Promise<{ id: string; entrada: string; relatorioId: string | null }[]> {
+export async function candidatasParaRelatorio(contratoId: string, ate: string): Promise<{ id: string; entrada: string; relatorioIds: string[] }[]> {
   const linhas = await reports.visita.findMany({
     where: { contratoId, status: "encerrada", entrada: { lte: new Date(ate) } },
-    select: { id: true, entrada: true, relatorioId: true },
+    select: { id: true, entrada: true, relatorios: { select: { relatorioId: true } } },
     orderBy: { entrada: "asc" },
   });
-  return linhas.map((l) => ({ id: l.id, entrada: l.entrada.toISOString(), relatorioId: l.relatorioId }));
+  return linhas.map((l) => ({ id: l.id, entrada: l.entrada.toISOString(), relatorioIds: l.relatorios.map((r) => r.relatorioId) }));
 }
 
-/** Reserva as visitas para o relatório (e libera as que saíram da lista). Recebe a transação de quem chama, se houver. */
+/** Define exatamente as visitas deste relatório (liga as novas, desliga as que saíram). Não mexe nos outros relatórios. */
 export async function vincularAoRelatorio(relatorioId: string, ids: string[], tx: Prisma.TransactionClient = reports) {
-  await tx.visita.updateMany({ where: { relatorioId, id: { notIn: ids } }, data: { relatorioId: null } });
-  // Relatório aprovado nunca perde visita (elas ficam travadas), mesmo que outro relatório as peça.
-  if (ids.length) await tx.visita.updateMany({ where: { id: { in: ids }, OR: [{ relatorioId: null }, { relatorio: { status: { not: "aprovado" } } }] }, data: { relatorioId } });
+  await tx.relatorioVisita.deleteMany({ where: { relatorioId, visitaId: { notIn: ids } } });
+  if (ids.length) await tx.relatorioVisita.createMany({ data: ids.map((visitaId) => ({ relatorioId, visitaId })), skipDuplicates: true });
 }
 
 export async function buscarVisitasDetalhadas(ids: string[]): Promise<VisitaDetalhada[]> {
