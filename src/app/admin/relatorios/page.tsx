@@ -47,7 +47,7 @@ async function Lista({ searchParams }: Pick<PageProps<"/admin/relatorios">, "sea
       {sp.ok === "excluido" && (
         <Alert className="mb-4 border-emerald-200 bg-emerald-50 text-emerald-800">
           <CheckCircle2 />
-          <AlertDescription className="text-emerald-800">Rascunho excluído. As visitas ficaram livres para outro relatório.</AlertDescription>
+          <AlertDescription className="text-emerald-800">Relatório excluído. As visitas ficaram livres para outro relatório.</AlertDescription>
         </Alert>
       )}
 
