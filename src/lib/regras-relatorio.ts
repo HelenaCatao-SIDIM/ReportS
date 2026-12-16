@@ -40,23 +40,18 @@ export interface PeriodoDoRelatorio {
 }
 
 /**
- * A visita pode entrar no relatório `r`? Cada visita fica em um relatório só; os períodos podem se cruzar e os relatórios de um
- * contrato podem ser criados em qualquer ordem, então a visita pertence, de preferência, ao relatório cujo período cobre o dia dela:
- *  - Dentro do período de `r`: entra se está livre, se já é de `r` ou se estava "emprestada" a outro relatório que ainda não foi
- *    aprovado e cujo período não cobre o dia dela (era sobra de período anterior dele). Se o outro relatório também cobre o dia, ela
- *    fica onde já está (quem quiser movê-la exclui o outro relatório); relatório aprovado nunca perde visita.
- *  - Antes do período de `r` (sobra de período anterior): só entra se está livre (ou já é de `r`) e nenhum outro relatório do
- *    contrato cobre o dia dela, para o relatório de dezembro não levar as visitas de setembro quando existe um relatório de setembro.
+ * A visita entra no relatório `r`?
+ *  - Dentro do período de `r`: sempre. Todo relatório cujo período cobre o dia da visita a leva, mesmo que ela já esteja em outro
+ *    (um consolidado de setembro a dezembro e um só de outubro têm, os dois, as visitas de outubro).
+ *  - Antes do período de `r` (sobra de período anterior): só entra se não está em nenhum outro relatório e nenhum outro relatório
+ *    que ainda pode ser atualizado cobre o dia dela (é esse que a deve levar). Se o que cobre já foi aprovado, ela não tem mais
+ *    como entrar nele, e vai como sobra.
  *  - Depois do fim de `r`: nunca.
- * `dia` é o dia da entrada da visita (AAAA-MM-DD, horário de Brasília) e `relatorioId` o relatório em que ela está agora, se algum.
+ * `dia` é o dia da entrada da visita (AAAA-MM-DD, horário de Brasília) e `relatorioIds` os relatórios em que ela está agora.
  */
-export function visitaCabeNoRelatorio(visita: { dia: string; relatorioId: string | null }, r: PeriodoDoRelatorio, todos: PeriodoDoRelatorio[]): boolean {
+export function visitaCabeNoRelatorio(visita: { dia: string; relatorioIds: string[] }, r: PeriodoDoRelatorio, todos: PeriodoDoRelatorio[]): boolean {
   if (visita.dia > r.ate) return false;
-  const cobre = (p: PeriodoDoRelatorio) => p.de <= visita.dia && visita.dia <= p.ate;
-  const outros = todos.filter((p) => p.id !== r.id);
-  const livreOuDeste = visita.relatorioId === null || visita.relatorioId === r.id;
-  if (visita.dia < r.de) return livreOuDeste && !outros.some(cobre);
-  if (livreOuDeste) return true;
-  const dono = outros.find((p) => p.id === visita.relatorioId);
-  return !!dono && dono.status !== "aprovado" && !cobre(dono);
+  if (visita.dia >= r.de) return true;
+  if (visita.relatorioIds.some((id) => id !== r.id)) return false;
+  return !todos.some((p) => p.id !== r.id && p.status !== "aprovado" && p.de <= visita.dia && visita.dia <= p.ate);
 }

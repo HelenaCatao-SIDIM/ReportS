@@ -487,10 +487,10 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     assert.ok("relatorio" in criado);
     const r = criado.relatorio;
     assert.deepEqual(r.visitaIds, [v.id]);
-    // Outro relatório que cruza o período é permitido, mas a visita fica só no primeiro.
+    // Outro relatório que cruza o período leva a mesma visita.
     const cruzando = await relatorios.criarRascunho(contratoId, hoje, hoje);
     assert.ok("relatorio" in cruzando, "erro" in cruzando ? cruzando.erro : "");
-    assert.deepEqual(cruzando.relatorio.visitaIds, [], "a visita continua no primeiro relatório");
+    assert.deepEqual(cruzando.relatorio.visitaIds, [v.id], "a mesma visita entra nos dois relatórios");
     assert.equal(await relatorios.excluirRelatorio(cruzando.relatorio.id), true);
     assert.deepEqual((await relatorios.buscarRelatorio(r.id))!.visitaIds, [v.id], "excluir o outro não tira a visita do primeiro");
     const nova = async () =>
@@ -588,7 +588,7 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
       assert.equal(await relatorios.excluirRelatorio(id), true, status);
       assert.equal(await relatorios.buscarRelatorio(id), null, "o relatório some");
       assert.equal(await db.reports.versaoRelatorio.count({ where: { relatorioId: id } }), 0, "as versões somem junto");
-      assert.equal((await visitas.buscarVisita(v.id))?.relatorioId, null, "a visita fica livre");
+      assert.deepEqual((await visitas.buscarVisita(v.id))?.relatorioIds, [], "a visita fica livre");
       // Livre de novo: pode ser excluída ou entrar em outro relatório.
       const outro = await relatorios.criarRascunho(contratoId, "2000-01-01", hoje);
       assert.ok("relatorio" in outro);
@@ -598,7 +598,7 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     }
   });
 
-  test("relatórios por mês em qualquer ordem: cada visita fica no relatório do mês dela, mesmo com um relatório maior antes ou depois", async () => {
+  test("relatórios por mês e consolidado, em qualquer ordem: todo relatório que cobre o mês da visita a leva", async () => {
     const naData = async (dia: string) => {
       const v = await checkin();
       await encerrar(v.id);
@@ -619,31 +619,35 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     // Dezembro primeiro: sem relatório de setembro a novembro, leva as três (as de antes entram como período anterior).
     const dez = await criar("2026-12-01", "2026-12-31");
     assert.deepEqual(await ids(dez.id), [set, out, nov].sort());
-    // Setembro depois: pede de volta a sua, que era sobra do relatório de dezembro (o período dele não cobre setembro).
+    // Setembro depois: a visita passa a ter um relatório que a cobre e sai da sobra de dezembro.
     const setembro = await criar("2026-09-01", "2026-09-30");
     assert.deepEqual(await ids(setembro.id), [set]);
+    assert.deepEqual(await ids(dez.id), [out, nov].sort());
     const outubro = await criar("2026-10-01", "2026-10-31");
     const novembro = await criar("2026-11-01", "2026-11-30");
-    assert.deepEqual(await ids(outubro.id), [out]);
+    assert.deepEqual(await ids(outubro.id), [out], "novembro e outubro não repetem as visitas dos meses anteriores");
     assert.deepEqual(await ids(novembro.id), [nov]);
-    assert.deepEqual(await ids(dez.id), [], "dezembro fica sem as visitas dos outros meses");
-    // Atualizar dezembro não devolve as sobras: os meses delas têm relatório.
-    await relatorios.atualizarVisitasDoRascunho(dez.id);
     assert.deepEqual(await ids(dez.id), []);
+    await relatorios.atualizarVisitasDoRascunho(dez.id);
+    assert.deepEqual(await ids(dez.id), [], "atualizar dezembro não devolve as sobras");
 
-    // Um relatório maior que cruza os meses não tira as visitas dos relatórios que já as têm.
-    const tudo = await criar("2026-09-01", "2026-12-31");
-    assert.deepEqual(await ids(tudo.id), [], "as visitas ficam nos relatórios mensais");
-    // Excluindo os mensais, o maior passa a levar tudo no "Atualizar".
-    for (const r of [setembro, outubro, novembro, dez]) await relatorios.excluirRelatorio(r.id);
-    await relatorios.atualizarVisitasDoRascunho(tudo.id);
+    // Um consolidado criado depois leva tudo do seu período, e os mensais continuam com as suas.
+    const tudo = await criar("2026-09-01", "2026-11-30");
     assert.deepEqual(await ids(tudo.id), [set, out, nov].sort());
+    assert.deepEqual(await ids(outubro.id), [out]);
+    // O contrário também: excluído o mensal de outubro e criado de novo, ele leva a visita que o consolidado já tem.
+    await relatorios.excluirRelatorio(outubro.id);
+    assert.deepEqual(await ids(tudo.id), [set, out, nov].sort(), "excluir um não tira a visita do outro");
+    const outubro2 = await criar("2026-10-01", "2026-10-31");
+    assert.deepEqual(await ids(outubro2.id), [out]);
 
-    // Relatório aprovado nunca perde visita para outro.
+    // Aprovado não muda, e o mensal criado depois continua levando as visitas do mês.
     await db.reports.relatorio.update({ where: { id: tudo.id }, data: { status: "aprovado" } });
+    await relatorios.excluirRelatorio(setembro.id);
     const setembro2 = await criar("2026-09-01", "2026-09-30");
-    assert.deepEqual(await ids(setembro2.id), [], "visita de relatório aprovado fica travada nele");
+    assert.deepEqual(await ids(setembro2.id), [set]);
     assert.deepEqual(await ids(tudo.id), [set, out, nov].sort());
+    assert.equal((await visitas.buscarVisitasDetalhadas([set]))[0]?.travada, true, "basta um relatório aprovado para travar");
   });
 
   test("excluir rascunho libera as visitas", async () => {
@@ -652,7 +656,7 @@ describe("banco", { skip: !URL_TESTE && "defina REPORTS_TEST_DATABASE_URL" }, ()
     const criado = await relatorios.criarRascunho(contratoId, "2000-01-01", new Date().toISOString().slice(0, 10));
     assert.ok("relatorio" in criado);
     await relatorios.excluirRelatorio(criado.relatorio.id);
-    assert.equal((await visitas.buscarVisita(v.id))?.relatorioId, null);
+    assert.deepEqual((await visitas.buscarVisita(v.id))?.relatorioIds, []);
   });
 
   test("equipes: nome sem repetir (acento e maiúsculas), temas mínimos trocados na edição e inativação", async () => {

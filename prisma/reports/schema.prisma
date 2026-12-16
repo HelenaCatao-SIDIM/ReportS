@@ -175,10 +175,13 @@ model Visita {
   pendencias                 String           @default("")
   proximosPassos             String           @default("") @map("proximos_passos")
   encerradaPelaAdministracao Boolean          @default(false) @map("encerrada_pela_administracao")
-  relatorioId                String?          @map("relatorio_id")
+  /// Antigo vínculo único, de antes de relatorio_visitas. Não é mais lido nem gravado; sai numa migração futura.
+  relatorioIdAntigo          String?          @map("relatorio_id")
   contrato                   Contrato         @relation(fields: [contratoId], references: [id])
   estabelecimento            Estabelecimento  @relation(fields: [estabelecimentoId], references: [id])
-  relatorio                  Relatorio?       @relation(fields: [relatorioId], references: [id])
+  relatorioAntigo            Relatorio?       @relation("VinculoAntigo", fields: [relatorioIdAntigo], references: [id])
+  /// Relatórios em que a visita entra (todos os que cobrem o dia dela).
+  relatorios                 RelatorioVisita[]
   temas                      VisitaTema[]
   equipes                    VisitaEquipe[]
   presencas                  Presenca[]
@@ -189,7 +192,7 @@ model Visita {
   @@index([tecnicoId, status])
   @@index([contratoId, status])
   @@index([clienteId])
-  @@index([relatorioId])
+  @@index([relatorioIdAntigo])
   @@index([entrada])
   @@map("visitas")
 }
@@ -285,7 +288,7 @@ model AlteracaoVisita {
 }
 
 /// Relatório de um contrato num período (AAAA-MM-DD, inclusive). As visitas do relatório são as que apontam para
-/// ele (visitas.relatorio_id); cada versão emitida guarda as suas.
+/// ele em relatorio_visitas; cada versão emitida guarda as suas.
 model Relatorio {
   id           String            @id
   clienteId    BigInt            @map("cliente_id")
@@ -296,13 +299,26 @@ model Relatorio {
   criadoEm     DateTime          @default(now()) @map("criado_em")
   atualizadoEm DateTime          @default(now()) @map("atualizado_em")
   contrato     Contrato          @relation(fields: [contratoId], references: [id])
-  visitas      Visita[]
+  visitas        RelatorioVisita[]
+  visitasAntigas Visita[]          @relation("VinculoAntigo")
   versoes      VersaoRelatorio[]
   links        LinkAprovacao[]
 
   @@index([contratoId])
   @@index([clienteId])
   @@map("relatorios")
+}
+
+/// Ligação entre relatório e visita: a mesma visita entra em todo relatório cujo período a cobre.
+model RelatorioVisita {
+  relatorioId String    @map("relatorio_id")
+  visitaId    String    @map("visita_id")
+  relatorio   Relatorio @relation(fields: [relatorioId], references: [id], onDelete: Cascade)
+  visita      Visita    @relation(fields: [visitaId], references: [id], onDelete: Cascade)
+
+  @@id([relatorioId, visitaId])
+  @@index([visitaId])
+  @@map("relatorio_visitas")
 }
 
 /// Uma emissão do relatório (v1, v2…), congelada no envio.

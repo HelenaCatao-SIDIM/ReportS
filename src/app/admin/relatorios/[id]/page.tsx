@@ -96,7 +96,7 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/relator
   // Até a aprovação o relatório pode ser atualizado e ganhar uma versão nova (v2, v3…); a página mostra os dados de agora.
   const editavel = podeAtualizarRelatorio(r.status);
   const ultima = r.versoes.at(-1);
-  // Outros relatórios do contrato cujo período cruza este: as visitas ficam em um só relatório, então vale avisar.
+  // Outros relatórios do contrato cujo período cruza este: as visitas dos dias em comum aparecem nos dois, então vale avisar.
   const cruzam = await relatoriosQueCruzam(r);
 
   // Aprovado: mostra o conteúdo congelado da versão aprovada (o CEP já foi congelado junto). Antes disso, ou sem conteúdo
@@ -182,8 +182,7 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/relator
                 </Link>
               </span>
             ))}
-            . Cada visita fica em um relatório só: as que já estão no outro continuam lá (para movê-las, exclua o outro relatório e use “Atualizar” aqui). Os chamados de suporte vêm
-            do período e aparecem nos dois.
+            . As visitas e os chamados de suporte dos dias em comum aparecem nos dois. Se o outro foi criado antes e está sem alguma visita, use “Atualizar” nele.
           </AlertDescription>
         </Alert>
       )}

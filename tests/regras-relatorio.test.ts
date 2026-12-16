@@ -39,29 +39,24 @@ test("atualizar e emitir versão nova vale até a aprovação; enviar só uma ve
 
 const rel = (id: string, de: string, ate: string, status: PeriodoDoRelatorio["status"] = "rascunho"): PeriodoDoRelatorio => ({ id, de, ate, status });
 
-test("visita: sobra de período anterior só entra se ninguém cobre o dia dela, e nunca depois do fim do período", () => {
-  const dez = rel("dez", "2026-12-01", "2026-12-31");
-  const livre = { dia: "2026-09-10", relatorioId: null };
-  assert.equal(visitaCabeNoRelatorio(livre, dez, [dez]), true, "sem relatório de setembro, dezembro leva a sobra");
-  assert.equal(visitaCabeNoRelatorio(livre, dez, [dez, rel("set", "2026-09-01", "2026-09-30")]), false, "com relatório de setembro, ela é de setembro");
-  assert.equal(visitaCabeNoRelatorio({ dia: "2027-01-02", relatorioId: null }, dez, [dez]), false, "depois do fim do período não entra");
-  assert.equal(visitaCabeNoRelatorio({ dia: "2026-12-31", relatorioId: null }, dez, [dez]), true, "o último dia entra");
-});
-
-test("visita: dentro do período, o relatório que a cobre a pede de volta de quem só a tinha como sobra", () => {
-  const dez = rel("dez", "2026-12-01", "2026-12-31");
-  const set = rel("set", "2026-09-01", "2026-09-30");
-  const daSobra = { dia: "2026-09-10", relatorioId: "dez" };
-  assert.equal(visitaCabeNoRelatorio(daSobra, set, [dez, set]), true, "setembro pede a visita que estava com dezembro");
-  assert.equal(visitaCabeNoRelatorio(daSobra, dez, [dez, set]), false, "dezembro não a mantém quando setembro existe");
-  assert.equal(visitaCabeNoRelatorio(daSobra, set, [rel("dez", "2026-12-01", "2026-12-31", "aprovado"), set]), false, "relatório aprovado nunca perde visita");
-});
-
-test("visita: períodos que se cruzam não trocam visita de lugar; a que já está num relatório que a cobre fica lá", () => {
+test("visita: todo relatório cujo período cobre o dia dela a leva, mesmo que ela já esteja em outro", () => {
   const grande = rel("grande", "2026-09-01", "2026-12-31");
+  const out = rel("out", "2026-10-01", "2026-10-31");
+  const naGrande = { dia: "2026-10-05", relatorioIds: ["grande"] };
+  assert.equal(visitaCabeNoRelatorio(naGrande, out, [grande, out]), true, "o de outubro leva a visita de outubro");
+  assert.equal(visitaCabeNoRelatorio(naGrande, grande, [grande, out]), true, "o maior continua com ela");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-10-05", relatorioIds: ["grande"] }, out, [rel("grande", "2026-09-01", "2026-12-31", "aprovado"), out]), true, "mesmo com o maior aprovado");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-10-31", relatorioIds: [] }, out, [out]), true, "o último dia entra");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-11-01", relatorioIds: [] }, out, [out]), false, "depois do fim do período não entra");
+});
+
+test("visita: sobra de período anterior não repete o que já foi relatado", () => {
+  const dez = rel("dez", "2026-12-01", "2026-12-31");
   const set = rel("set", "2026-09-01", "2026-09-30");
-  const naGrande = { dia: "2026-09-10", relatorioId: "grande" };
-  assert.equal(visitaCabeNoRelatorio(naGrande, set, [grande, set]), false, "setembro não leva a visita do relatório maior, que também a cobre");
-  assert.equal(visitaCabeNoRelatorio(naGrande, grande, [grande, set]), true, "o maior mantém a sua");
-  assert.equal(visitaCabeNoRelatorio({ dia: "2026-09-10", relatorioId: null }, set, [grande, set]), true, "visita livre entra em qualquer um que a cubra");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-09-10", relatorioIds: [] }, dez, [dez]), true, "sem relatório de setembro, dezembro leva a sobra");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-09-10", relatorioIds: ["set"] }, dez, [dez, set]), false, "já está no de setembro");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-09-10", relatorioIds: [] }, dez, [dez, set]), false, "o de setembro ainda pode levá-la");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-09-10", relatorioIds: ["dez"] }, dez, [dez]), true, "a sobra que já é dele fica");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-09-10", relatorioIds: ["dez", "set"] }, dez, [dez, set]), false, "sai de dezembro quando setembro a levou");
+  assert.equal(visitaCabeNoRelatorio({ dia: "2026-09-10", relatorioIds: [] }, dez, [dez, rel("set", "2026-09-01", "2026-09-30", "aprovado")]), true, "setembro aprovado não a recebe mais: vai como sobra");
 });

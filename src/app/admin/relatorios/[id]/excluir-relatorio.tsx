@@ -13,10 +13,10 @@ import type { StatusRelatorio } from "@/lib/types";
 
 /** O que o cliente e a equipe perdem ao excluir, conforme a situação do relatório. */
 function aviso(status: StatusRelatorio, versoes: number): string {
-  if (status === "aprovado") return "Este relatório está APROVADO. Excluir apaga também a aprovação, as versões emitidas e os links; as visitas ficam livres. Não dá para desfazer.";
-  if (status === "enviado" || status === "ajuste_solicitado") return "Este relatório já foi enviado ao cliente. Excluir apaga as versões emitidas e os links de aprovação (os e-mails já enviados deixam de funcionar); as visitas ficam livres. Não dá para desfazer.";
-  if (versoes > 0) return "Apaga as versões emitidas (v1" + (versoes > 1 ? ` a v${versoes}` : "") + ") e libera as visitas para outro relatório. Não dá para desfazer.";
-  return "Apaga este rascunho e libera as visitas para outro relatório.";
+  if (status === "aprovado") return "Este relatório está APROVADO. Excluir apaga também a aprovação, as versões emitidas e os links; as visitas não são apagadas. Não dá para desfazer.";
+  if (status === "enviado" || status === "ajuste_solicitado") return "Este relatório já foi enviado ao cliente. Excluir apaga as versões emitidas e os links de aprovação (os e-mails já enviados deixam de funcionar); as visitas não são apagadas. Não dá para desfazer.";
+  if (versoes > 0) return "Apaga as versões emitidas (v1" + (versoes > 1 ? ` a v${versoes}` : "") + "). As visitas não são apagadas. Não dá para desfazer.";
+  return "Apaga este rascunho. As visitas não são apagadas.";
 }
 
 /** Botão "Excluir relatório", em qualquer situação, com janela que pede a palavra EXCLUIR (apaga de vez, sem desfazer). */

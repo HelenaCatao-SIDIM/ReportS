@@ -239,7 +239,7 @@ Aparecem da mais antiga para a mais recente, para que as esquecidas fiquem no to
 ### Excluir visita encerrada
 
 - A tela de detalhe de uma visita **encerrada** tem **Excluir**, que apaga a visita **de vez** — presenças, temas, equipes e o histórico saem junto, numa transação. **Não dá para desfazer.** Pede a palavra **EXCLUIR** digitada, para ninguém apagar sem querer. Mesma permissão (`reports.visitas.gerenciar`).
-- Só aparece quando a visita **não está em nenhum relatório** (`relatorioId` nulo — cobre rascunho, versões emitidas e aprovadas). Estando num relatório, **tire-a do relatório antes** (senão a exclusão quebraria o relatório).
+- Só aparece quando a visita **não está em nenhum relatório** (nem rascunho, nem emitido, nem aprovado). Estando em algum, **tire-a antes** (senão a exclusão quebraria o relatório). A mesma visita pode estar em vários relatórios.
 - As **fotos no disco ficam** (podem pertencer a uma versão de relatório já emitida; é o mesmo que a correção faz ao retirar uma foto).
 - Como a visita some, a exclusão **não entra no histórico** (não há mais visita onde registrar). Para guardar o motivo, use **Cancelar**/**Corrigir** no lugar.
 
@@ -260,7 +260,7 @@ Administração → Visitas → **Lançar visita retroativa** registra uma visit
 ### Relatório avulso de visitas (pela tela de Visitas)
 
 - Na aba **Encerradas**, o botão **"Gerar relatório de visitas"** monta um PDF **só com as visitas escolhidas**, marcadas na lista (checkbox; dá para "Selecionar todas"). Trabalha sobre as visitas encerradas que a tela está mostrando (respeita os filtros aplicados).
-- É um relatório **avulso**: sai **sem os atendimentos do suporte e sem o cronograma**, e **pode misturar clientes** (a capa é genérica — período, nº de visitas, clientes, técnicos e quem gerou — e cada página de visita mostra de qual cliente é). O PDF é **baixado na hora**; **nada é salvo** (não vira rascunho, não gera versão, não é enviado) e **não mexe** no `relatorioId` da visita nem no relatório formal do contrato.
+- É um relatório **avulso**: sai **sem os atendimentos do suporte e sem o cronograma**, e **pode misturar clientes** (a capa é genérica — período, nº de visitas, clientes, técnicos e quem gerou — e cada página de visita mostra de qual cliente é). O PDF é **baixado na hora**; **nada é salvo** (não vira rascunho, não gera versão, não é enviado) e **não mexe** no vínculo da visita com relatório nem no relatório formal do contrato.
 - Soma as **horas presenciais** e **online** das visitas escolhidas, lista as visitas na capa e traz uma página por visita (igual ao relatório do contrato). Os **CPFs** saem mascarados.
 - Só a Administração com `reports.visitas.gerenciar`. O teto é de 300 visitas por relatório.
 - Onde: `src/app/admin/visitas/relatorio-visitas.tsx` (botão/diálogo), `src/app/relatorio-visitas/route.ts` (gera e baixa), `gerarRelatorioDeVisitas` em `src/lib/emissao.tsx` e `RelatorioVisitasPdf` em `src/lib/pdf/relatorio-pdf.tsx`.
@@ -311,15 +311,15 @@ Como funciona:
 ### Rascunho
 
 - Um relatório é de um **contrato** (cliente + sistema) e de um período (data inicial e final, inclusive, no horário de Brasília), em geral um mês.
-- O período **pode cruzar** o de outro relatório do mesmo contrato (ex.: um de setembro a dezembro e depois um por mês, criados em qualquer ordem). A página do relatório avisa quando o período cruza outro e mostra o link. Os **chamados de suporte** vêm do período e aparecem nos dois; as **visitas**, não (abaixo).
-- Cada visita fica em **um relatório só**. Entram as visitas **encerradas do contrato** com entrada até o fim do período, assim:
-  - **Dentro do período:** entra a visita livre, a que já é deste relatório e a que estava "emprestada" a outro relatório ainda não aprovado cujo período **não** cobre o dia dela (era sobra de período anterior dele). Se o outro relatório também cobre o dia, a visita **fica onde já está**; para movê-la, exclua o outro relatório e use **Atualizar**.
-  - **De período anterior** (entrada antes do início): entra, marcada como **"Período anterior"**, só se estiver livre e **nenhum outro relatório do contrato cobrir o dia dela**. Com relatórios por mês, o de dezembro não leva as visitas de setembro; sem o de setembro, leva.
-  - **Relatório aprovado nunca perde visita** (ver Aprovado).
+- O período **pode cruzar** o de outro relatório do mesmo contrato (ex.: um de setembro a dezembro e depois um por mês, criados em qualquer ordem). A página do relatório avisa quando o período cruza outro e mostra o link.
+- **Todo relatório cujo período cobre o dia de uma visita leva essa visita**, mesmo que ela já esteja em outro: o de setembro a dezembro e o de outubro têm, os dois, as visitas de outubro. Entram as visitas **encerradas do contrato** com entrada até o fim do período, assim:
+  - **Dentro do período:** entra sempre.
+  - **De período anterior** (entrada antes do início): entra, marcada como **"Período anterior"**, só se não estiver em nenhum outro relatório e nenhum outro relatório **ainda não aprovado** cobrir o dia dela. Com relatórios por mês, o de dezembro não repete as visitas de setembro já relatadas. Quando um relatório que cobre o dia é criado, a visita entra nele e sai de quem só a tinha como sobra.
+  - **Relatório aprovado não muda** (ver Aprovado): nem ganha nem perde visita.
+- Um rascunho criado **antes** de a visita existir, ou antes desta regra, recebe a visita ao tocar em **Atualizar**.
 - **Período sem visitas é permitido** (cliente que passou o mês sem visita): o rascunho é criado vazio e **o relatório é emitido** com os chamados de suporte e o cronograma. A emissão sem visitas só é barrada se não deu para consultar os chamados (n8n fora do ar ou conexão não configurada): o botão fica desabilitado e a tela diz o motivo. Sem visitas, o PDF não mostra horas nem a tabela de visitas; o e-mail diz “Nenhuma visita registrada no período”.
-- As visitas ficam **reservadas** para o relatório e não entram em outro, salvo a troca acima (duas criações ao mesmo tempo não disputam a mesma visita).
 - **Atualizar visitas e chamados** recalcula a lista de visitas (ex.: uma visita esquecida foi encerrada depois) e busca os chamados de suporte de novo no n8n (o rascunho guarda o resultado por 10 minutos; a **emissão** sempre busca de novo, para congelar o número de agora). Vale para rascunho e ajuste solicitado.
-- **Excluir relatório** vale **em qualquer situação** (rascunho, emitido, enviado, ajuste solicitado e **aprovado**), na página do relatório. Pede a palavra **EXCLUIR** digitada e **não dá para desfazer**: apaga o relatório, as versões emitidas e os links de aprovação (e-mails já enviados deixam de funcionar) e **libera as visitas**. Os arquivos de PDF das versões continuam guardados no servidor. Fica na auditoria, com a situação em que estava. Mesma permissão de gerenciar relatórios.
+- **Excluir relatório** vale **em qualquer situação** (rascunho, emitido, enviado, ajuste solicitado e **aprovado**), na página do relatório. Pede a palavra **EXCLUIR** digitada e **não dá para desfazer**: apaga o relatório, as versões emitidas e os links de aprovação (e-mails já enviados deixam de funcionar). **As visitas não são apagadas**: saem só deste relatório e continuam nos outros. Os arquivos de PDF das versões continuam guardados no servidor. Fica na auditoria, com a situação em que estava. Mesma permissão de gerenciar relatórios.
 - O relatório soma as **horas presenciais** e as **horas online** separadamente (saída − entrada de cada visita).
 
 ### Emissão, prévia e envio
