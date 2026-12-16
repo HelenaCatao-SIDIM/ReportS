@@ -311,12 +311,15 @@ Como funciona:
 ### Rascunho
 
 - Um relatório é de um **contrato** (cliente + sistema) e de um período (data inicial e final, inclusive, no horário de Brasília), em geral um mês.
-- O período **não pode cruzar** o de outro relatório do mesmo contrato.
-- Entram as visitas **encerradas do contrato** com entrada até o fim do período e que **não estão em outro relatório**. Isso inclui visitas de períodos anteriores que ficaram de fora, marcadas como **"Período anterior"**.
+- O período **pode cruzar** o de outro relatório do mesmo contrato (ex.: um de setembro a dezembro e depois um por mês, criados em qualquer ordem). A página do relatório avisa quando o período cruza outro e mostra o link. Os **chamados de suporte** vêm do período e aparecem nos dois; as **visitas**, não (abaixo).
+- Cada visita fica em **um relatório só**. Entram as visitas **encerradas do contrato** com entrada até o fim do período, assim:
+  - **Dentro do período:** entra a visita livre, a que já é deste relatório e a que estava "emprestada" a outro relatório ainda não aprovado cujo período **não** cobre o dia dela (era sobra de período anterior dele). Se o outro relatório também cobre o dia, a visita **fica onde já está**; para movê-la, exclua o outro relatório e use **Atualizar**.
+  - **De período anterior** (entrada antes do início): entra, marcada como **"Período anterior"**, só se estiver livre e **nenhum outro relatório do contrato cobrir o dia dela**. Com relatórios por mês, o de dezembro não leva as visitas de setembro; sem o de setembro, leva.
+  - **Relatório aprovado nunca perde visita** (ver Aprovado).
 - **Período sem visitas é permitido** (cliente que passou o mês sem visita): o rascunho é criado vazio e **o relatório é emitido** com os chamados de suporte e o cronograma. A emissão sem visitas só é barrada se não deu para consultar os chamados (n8n fora do ar ou conexão não configurada): o botão fica desabilitado e a tela diz o motivo. Sem visitas, o PDF não mostra horas nem a tabela de visitas; o e-mail diz “Nenhuma visita registrada no período”.
-- As visitas ficam **reservadas** para o relatório e não entram em outro (duas criações ao mesmo tempo não disputam a mesma visita).
+- As visitas ficam **reservadas** para o relatório e não entram em outro, salvo a troca acima (duas criações ao mesmo tempo não disputam a mesma visita).
 - **Atualizar visitas e chamados** recalcula a lista de visitas (ex.: uma visita esquecida foi encerrada depois) e busca os chamados de suporte de novo no n8n (o rascunho guarda o resultado por 10 minutos; a **emissão** sempre busca de novo, para congelar o número de agora). Vale para rascunho e ajuste solicitado.
-- **Excluir** só vale para rascunho nunca emitido e libera as visitas.
+- **Excluir relatório** vale **em qualquer situação** (rascunho, emitido, enviado, ajuste solicitado e **aprovado**), na página do relatório. Pede a palavra **EXCLUIR** digitada e **não dá para desfazer**: apaga o relatório, as versões emitidas e os links de aprovação (e-mails já enviados deixam de funcionar) e **libera as visitas**. Os arquivos de PDF das versões continuam guardados no servidor. Fica na auditoria, com a situação em que estava. Mesma permissão de gerenciar relatórios.
 - O relatório soma as **horas presenciais** e as **horas online** separadamente (saída − entrada de cada visita).
 
 ### Emissão, prévia e envio

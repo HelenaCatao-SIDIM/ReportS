@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Eye, FileText, Lock, Mail, MessageSquareWarning } from "lucide-react";
-import { montarConteudo } from "@/lib/repo/relatorios";
+import { montarConteudo, relatoriosQueCruzam } from "@/lib/repo/relatorios";
 import { conteudoParaEmitir, podeAtualizarRelatorio } from "@/lib/regras-relatorio";
 import { dataLocal, formatarDataHora } from "@/lib/datas";
 import { formatarDataCurta, formatarMinutos } from "@/lib/visitas";
@@ -20,6 +20,7 @@ import { agendarCepPendente, locaisPendentes } from "@/lib/cep-visitas";
 import { horaDoServidor } from "@/lib/agora";
 import { AtualizarEnquantoPendente } from "@/components/visita/atualizar-enquanto-pendente";
 import { AcoesRelatorio } from "./acoes-relatorio";
+import { ExcluirRelatorio } from "./excluir-relatorio";
 
 export default function RelatorioPage({ params, searchParams }: PageProps<"/admin/relatorios/[id]">) {
   return (
@@ -95,6 +96,8 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/relator
   // Até a aprovação o relatório pode ser atualizado e ganhar uma versão nova (v2, v3…); a página mostra os dados de agora.
   const editavel = podeAtualizarRelatorio(r.status);
   const ultima = r.versoes.at(-1);
+  // Outros relatórios do contrato cujo período cruza este: as visitas ficam em um só relatório, então vale avisar.
+  const cruzam = await relatoriosQueCruzam(r);
 
   // Aprovado: mostra o conteúdo congelado da versão aprovada (o CEP já foi congelado junto). Antes disso, ou sem conteúdo
   // congelado (como o relatório de exemplo), mostra os dados atuais: as visitas sem CEP começam a ser
@@ -138,26 +141,52 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/admin/relator
             {r.versoes.length > 0 && ` · versão v${r.versoes.length}`} · atualizado em {formatarDataHora(r.atualizadoEm)}
           </p>
         </div>
-        {editavel && (
-          <AcoesRelatorio
+        <div className="flex flex-col items-end gap-2">
+          {editavel && (
+            <AcoesRelatorio
+              id={r.id}
+              proximaVersao={r.versoes.length + 1}
+              ultimaVersao={r.versoes.length}
+              jaEnviada={r.status === "enviado"}
+              aprovadores={contrato.aprovadores.filter((a) => a.ativo).map((a) => ({ nome: a.nome, email: a.email, telefone: a.telefone }))}
+              whatsappReal={whatsappReal()}
+              visitas={c.visitas.length}
+              horas={formatarMinutos(c.minutosPresenciais)}
+              bloqueio={(() => {
+                const pode = conteudoParaEmitir(c.visitas.length, dados.suporte);
+                return pode.ok ? null : pode.motivo;
+              })()}
+            />
+          )}
+          <ExcluirRelatorio
             id={r.id}
-            podeExcluir={r.status === "rascunho" && r.versoes.length === 0}
-            proximaVersao={r.versoes.length + 1}
-            ultimaVersao={r.versoes.length}
-            jaEnviada={r.status === "enviado"}
-            aprovadores={contrato.aprovadores.filter((a) => a.ativo).map((a) => ({ nome: a.nome, email: a.email, telefone: a.telefone }))}
-            whatsappReal={whatsappReal()}
-            visitas={c.visitas.length}
-            horas={formatarMinutos(c.minutosPresenciais)}
-            bloqueio={(() => {
-              const pode = conteudoParaEmitir(c.visitas.length, dados.suporte);
-              return pode.ok ? null : pode.motivo;
-            })()}
+            status={r.status}
+            versoes={r.versoes.length}
+            resumo={`${cliente.nome} · ${contrato.sistemaNome} · ${formatarDataCurta(r.de)} a ${formatarDataCurta(r.ate)}${r.versoes.length ? ` · v${r.versoes.length}` : ""}`}
           />
-        )}
+        </div>
       </div>
 
       <Mensagem sp={sp} />
+
+      {cruzam.length > 0 && (
+        <Alert>
+          <AlertTriangle />
+          <AlertDescription>
+            Este período cruza {cruzam.length === 1 ? "outro relatório" : "outros relatórios"} deste contrato:{" "}
+            {cruzam.map((o, i) => (
+              <span key={o.id}>
+                {i > 0 && ", "}
+                <Link href={`/admin/relatorios/${o.id}`} className="font-medium underline underline-offset-2">
+                  {formatarDataCurta(o.de)} a {formatarDataCurta(o.ate)}
+                </Link>
+              </span>
+            ))}
+            . Cada visita fica em um relatório só: as que já estão no outro continuam lá (para movê-las, exclua o outro relatório e use “Atualizar” aqui). Os chamados de suporte vêm
+            do período e aparecem nos dois.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {r.status === "ajuste_solicitado" && ultima?.decisao?.tipo === "ajuste" && (
         <Alert className="border-amber-300 bg-amber-50 text-amber-900">

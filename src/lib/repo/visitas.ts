@@ -810,27 +810,23 @@ export async function listarDoTecnico(tecnicoId: string, f: { de?: string; ate?:
 // ---------- Relatórios ----------
 
 /**
- * Visitas que entram num relatório do contrato até a data `ate` (ISO): encerradas e sem relatório
- * (ou já reservadas para `relatorioId`). Inclui as de períodos anteriores que ficaram de fora.
+ * Visitas encerradas do contrato com entrada até `ate` (ISO) e o relatório em que cada uma está agora, se estiver em algum. Quem decide
+ * quais entram em um relatório é `visitaCabeNoRelatorio` (regras-relatorio.ts), que olha o período de todos os relatórios do contrato.
  */
-export async function elegiveisParaRelatorio(contratoId: string, ate: string, relatorioId?: string): Promise<Visita[]> {
+export async function candidatasParaRelatorio(contratoId: string, ate: string): Promise<{ id: string; entrada: string; relatorioId: string | null }[]> {
   const linhas = await reports.visita.findMany({
-    where: {
-      contratoId,
-      status: "encerrada",
-      entrada: { lte: new Date(ate) },
-      OR: [{ relatorioId: null }, ...(relatorioId ? [{ relatorioId }] : [])],
-    },
-    include: INCLUIR,
+    where: { contratoId, status: "encerrada", entrada: { lte: new Date(ate) } },
+    select: { id: true, entrada: true, relatorioId: true },
     orderBy: { entrada: "asc" },
   });
-  return linhas.map(paraVisita);
+  return linhas.map((l) => ({ id: l.id, entrada: l.entrada.toISOString(), relatorioId: l.relatorioId }));
 }
 
 /** Reserva as visitas para o relatório (e libera as que saíram da lista). Recebe a transação de quem chama, se houver. */
 export async function vincularAoRelatorio(relatorioId: string, ids: string[], tx: Prisma.TransactionClient = reports) {
   await tx.visita.updateMany({ where: { relatorioId, id: { notIn: ids } }, data: { relatorioId: null } });
-  if (ids.length) await tx.visita.updateMany({ where: { id: { in: ids } }, data: { relatorioId } });
+  // Relatório aprovado nunca perde visita (elas ficam travadas), mesmo que outro relatório as peça.
+  if (ids.length) await tx.visita.updateMany({ where: { id: { in: ids }, OR: [{ relatorioId: null }, { relatorio: { status: { not: "aprovado" } } }] }, data: { relatorioId } });
 }
 
 export async function buscarVisitasDetalhadas(ids: string[]): Promise<VisitaDetalhada[]> {

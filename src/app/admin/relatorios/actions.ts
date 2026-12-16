@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { exigirPermissaoAcao } from "@/lib/dal";
 import { PERMISSOES } from "@/lib/permissoes";
 import { buscarContrato } from "@/lib/repo/contratos";
-import { atualizarVisitasDoRascunho, buscarRelatorio, criarRascunho, excluirRascunho } from "@/lib/repo/relatorios";
+import { atualizarVisitasDoRascunho, buscarRelatorio, criarRascunho, excluirRelatorio } from "@/lib/repo/relatorios";
 import { emitirRelatorio, enviarRelatorio } from "@/lib/emissao";
 import { limparCacheSuporte } from "@/lib/suporte";
 import { mudancasDe, registrarAuditoria } from "@/lib/repo/auditoria";
@@ -61,11 +61,26 @@ export async function recalcularVisitas(id: string) {
   redirect(`/admin/relatorios/${id}?ok=atualizado&antes=${antes}&depois=${depois}`);
 }
 
-export async function apagarRascunho(id: string) {
+export interface ExclusaoRelatorioState {
+  erro?: string;
+}
+
+/**
+ * Exclui o relatório em qualquer situação (rascunho, emitido, enviado, com ajuste pedido ou aprovado). Apaga de vez as versões e os
+ * links de aprovação e libera as visitas. Pede a palavra EXCLUIR digitada, porque não dá para desfazer.
+ */
+export async function excluirRelatorioAcao(id: string, _: ExclusaoRelatorioState, fd: FormData): Promise<ExclusaoRelatorioState> {
   const usuario = await exigirPermissaoAcao(PERMISSOES.relatoriosGerenciar);
-  const rotulo = await rotuloRel(id);
-  await excluirRascunho(id);
-  await registrarAuditoria({ autor: usuario, entidade: "relatorio", entidadeId: id, rotulo, acao: "excluir" });
+  if (String(fd.get("confirmar") ?? "").trim().toUpperCase() !== "EXCLUIR") return { erro: "Digite EXCLUIR para confirmar." };
+
+  // Guarda o rótulo antes de apagar: depois o relatório não existe mais para consultar.
+  const r = await buscarRelatorio(id);
+  if (!r || !(await excluirRelatorio(id))) return { erro: "Relatório não encontrado (talvez já tenha sido excluído)." };
+  await registrarAuditoria({
+    autor: usuario, entidade: "relatorio", entidadeId: id, rotulo: `${r.de} a ${r.ate}`, acao: "excluir",
+    mudancas: mudancasDe([{ campo: "Situação ao excluir", antes: r.status, depois: undefined }, { campo: "Versões emitidas", antes: r.versoes.length, depois: undefined }]),
+  });
+  limparCacheSuporte();
   revalidatePath("/admin/relatorios", "layout");
   revalidatePath("/admin/visitas", "layout");
   redirect("/admin/relatorios?ok=excluido");
