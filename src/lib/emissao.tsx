@@ -1,6 +1,9 @@
 import "server-only";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { enviarEmail } from "@/lib/email";
+import { enviarWhatsapp } from "@/lib/whatsapp";
+import { avisarEnvio } from "@/lib/avisos-relatorio";
+import { buscarAprovadoresPorIds } from "@/lib/repo/aprovadores";
 import { buscarResumoSuporte } from "@/lib/suporte";
 import { buscarSistema } from "@/lib/repo/sistemas";
 import { congelarCronograma } from "@/lib/repo/cronograma";
@@ -124,8 +127,12 @@ export async function gerarRelatorioDeVisitas(visitas: VisitaDetalhada[], autorN
   return { pdf, nome: `Relatório de visitas - ${periodo}.pdf` };
 }
 
-/** Envia por e-mail a última versão emitida aos aprovadores ativos do contrato (com o PDF e o botão "Ver relatório"). Pode reenviar. */
-export async function enviarRelatorio(id: string) {
+/**
+ * Envia a última versão emitida aos aprovadores ativos do contrato: por e-mail (com o PDF e o botão "Ver relatório") e, com
+ * `whatsapp`, também pelo WhatsApp a quem tem telefone (o mesmo link pessoal e o PDF). Depois avisa a equipe da SIDIM (cópia
+ * interna por e-mail e aviso no WhatsApp). Pode reenviar.
+ */
+export async function enviarRelatorio(id: string, opcoes: { whatsapp: boolean } = { whatsapp: true }) {
   const r = await buscarRelatorio(id);
   if (!r) throw new Error("Relatório não encontrado");
   if (!podeEnviarRelatorio(r.status)) return { erro: "Emita a versão antes de enviar." };
@@ -160,5 +167,45 @@ export async function enviarRelatorio(id: string) {
     });
     if (resultado.situacao === "falhou") falhas++;
   }
-  return { versao: versao.numero, destinatarios: links.length, falhas, anexado: anexa };
+
+  // WhatsApp, complementar ao e-mail: só para quem tem telefone no cadastro.
+  const porWhatsapp: { nome: string; numero: string }[] = [];
+  let falhasWhatsapp = 0;
+  if (opcoes.whatsapp) {
+    const ids = links.map((l) => l.aprovadorId).filter((x): x is string => !!x);
+    const telefones = new Map((await buscarAprovadoresPorIds(ids)).map((a) => [a.id, a.telefone]));
+    for (const l of links) {
+      const telefone = l.aprovadorId ? telefones.get(l.aprovadorId) : null;
+      if (!telefone) continue;
+      const m = await enviarWhatsapp({
+        tipo: "cliente",
+        para: { nome: l.aprovadorNome, numero: telefone },
+        texto: textoWhatsappCliente({ nome: l.aprovadorNome, sistema: conteudo.sistema.nome, periodo, versao: versao.numero, link: `${urlBase()}/aprovacao/${l.token}` }),
+        documento: { nome: nomePdf, url: ultima.pdfUrl, tamanho: ultima.pdfTamanho },
+        relatorioId: id,
+      });
+      porWhatsapp.push({ nome: l.aprovadorNome, numero: telefone });
+      if (m.situacao === "falhou") falhasWhatsapp++;
+    }
+  }
+
+  await avisarEnvio(
+    { relatorioId: id, cliente: conteudo.cliente.nome, sistema: conteudo.sistema.nome, periodo, versao: versao.numero },
+    {
+      emails: links.map((l) => ({ nome: l.aprovadorNome, email: l.aprovadorEmail })),
+      whatsapp: porWhatsapp,
+      anexo: anexa ? { nome: nomePdf, url: ultima.pdfUrl, tamanho: ultima.pdfTamanho } : null,
+    },
+  );
+  return { versao: versao.numero, destinatarios: links.length, falhas, anexado: anexa, whatsapp: porWhatsapp.length, falhasWhatsapp };
+}
+
+/** Mensagem ao aprovador pelo WhatsApp (o PDF vai logo depois, como documento). */
+function textoWhatsappCliente(d: { nome: string; sistema: string; periodo: string; versao: number; link: string }) {
+  return [
+    `Olá, ${d.nome}.`,
+    `Segue o relatório de atendimento da SIDIM do sistema *${d.sistema}*, período de *${d.periodo}*${d.versao > 1 ? `, versão v${d.versao} (atualizada)` : ""}.`,
+    `Para ver o relatório completo e *aprovar* ou *pedir ajuste*, acesse:\n${d.link}`,
+    `Basta a decisão de um dos aprovadores.`,
+  ].join("\n\n");
 }

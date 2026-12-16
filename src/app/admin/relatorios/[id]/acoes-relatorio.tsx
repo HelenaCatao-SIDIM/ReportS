@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AlertCircle, FileDown, FilePlus2, Loader2, Mail, RefreshCw, Send } from "lucide-react";
+import { AlertCircle, FileDown, FilePlus2, Loader2, Mail, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { emitir, enviar, recalcularVisitas } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,19 +15,25 @@ interface Props {
   ultimaVersao: number;
   /** A última versão já foi enviada por e-mail. */
   jaEnviada: boolean;
-  aprovadores: { nome: string; email: string }[];
+  /** Aprovadores ativos do contrato; quem tem telefone pode receber também pelo WhatsApp. */
+  aprovadores: { nome: string; email: string; telefone: string | null }[];
+  /** A Evolution API está configurada (sem ela, o WhatsApp fica só registrado, como o e-mail simulado). */
+  whatsappReal: boolean;
   visitas: number;
   horas: string;
   /** Motivo de não poder emitir agora (ex.: período sem visitas e sem chamados), ou null. */
   bloqueio: string | null;
 }
 
-/** Ações do relatório até a aprovação: atualizar, baixar prévia, emitir uma versão (sem enviar) e enviar por e-mail. (Excluir fica à parte, em ExcluirRelatorio, porque vale também depois da aprovação.) */
-export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, aprovadores, visitas, horas, bloqueio }: Props) {
+/** Ações do relatório até a aprovação: atualizar, baixar prévia, emitir uma versão (sem enviar) e enviar por e-mail/WhatsApp. (Excluir fica à parte, em ExcluirRelatorio, porque vale também depois da aprovação.) */
+export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, aprovadores, whatsappReal, visitas, horas, bloqueio }: Props) {
   const [pendente, start] = useTransition();
   const [dialogo, setDialogo] = useState<"emitir" | "enviar" | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const semAprovadores = aprovadores.length === 0;
+  const comTelefone = aprovadores.filter((a) => a.telefone).length;
+  // WhatsApp complementar ao e-mail: marcado por padrão, para quem tem telefone.
+  const [porWhatsapp, setPorWhatsapp] = useState(true);
 
   function executar(acao: (id: string) => Promise<string | null>) {
     setErro(null);
@@ -56,7 +62,7 @@ export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, apr
         {ultimaVersao > 0 && (
           <Button disabled={pendente || semAprovadores} onClick={() => setDialogo("enviar")} title={semAprovadores ? "O contrato não tem aprovadores ativos" : undefined}>
             <Send />
-            {jaEnviada ? `Reenviar v${ultimaVersao}` : `Enviar v${ultimaVersao} por e-mail`}
+            {jaEnviada ? `Reenviar v${ultimaVersao}` : `Enviar v${ultimaVersao}`}
           </Button>
         )}
       </div>
@@ -76,7 +82,7 @@ export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, apr
           <DialogHeader>
             <DialogTitle>Emitir versão v{proximaVersao}</DialogTitle>
             <DialogDescription>
-              Gera o PDF e congela esta versão com os dados de agora. <b>Não envia e-mail</b>: depois você baixa o PDF ou usa &quot;Enviar por e-mail&quot;.
+              Gera o PDF e congela esta versão com os dados de agora. <b>Não envia nada</b>: depois você baixa o PDF ou usa &quot;Enviar&quot;.
               {ultimaVersao > 0 && ` A v${ultimaVersao} continua guardada no histórico.`}
             </DialogDescription>
           </DialogHeader>
@@ -112,7 +118,7 @@ export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, apr
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {jaEnviada ? "Reenviar" : "Enviar"} a v{ultimaVersao} por e-mail
+              {jaEnviada ? "Reenviar" : "Enviar"} a v{ultimaVersao}
             </DialogTitle>
             <DialogDescription>
               Envia o PDF da v{ultimaVersao} e o botão &quot;Ver relatório&quot;, para aprovar ou pedir ajuste. Basta a decisão de um dos aprovadores.
@@ -124,12 +130,26 @@ export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, apr
             <ul className="space-y-1">
               {aprovadores.map((a) => (
                 <li key={a.email} className="flex items-center gap-2">
-                  <Mail className="size-3.5 text-muted-foreground" />
-                  {a.nome} <span className="text-muted-foreground">· {a.email}</span>
+                  <Mail className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0">
+                    {a.nome} <span className="text-muted-foreground">· {a.email}</span>
+                    {a.telefone && porWhatsapp && <MessageCircle className="ml-1.5 inline size-3.5 text-emerald-600" aria-label="e WhatsApp" />}
+                  </span>
                 </li>
               ))}
             </ul>
           </div>
+          {comTelefone > 0 ? (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={porWhatsapp} onChange={(e) => setPorWhatsapp(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+              <span>
+                Enviar também pelo WhatsApp a quem tem telefone ({comTelefone} de {aprovadores.length}), com o PDF e o mesmo link de aprovação.
+                {!whatsappReal && <span className="block text-xs text-muted-foreground">WhatsApp ainda não configurado no servidor: a mensagem só fica registrada.</span>}
+              </span>
+            </label>
+          ) : (
+            <p className="text-xs text-muted-foreground">Nenhum aprovador deste contrato tem telefone: o envio é só por e-mail. O telefone fica no cadastro do aprovador.</p>
+          )}
           {erro && (
             <Alert variant="destructive">
               <AlertCircle />
@@ -140,7 +160,7 @@ export function AcoesRelatorio({ id, proximaVersao, ultimaVersao, jaEnviada, apr
             <Button variant="outline" disabled={pendente} onClick={fechar}>
               Voltar
             </Button>
-            <Button disabled={pendente || semAprovadores} onClick={() => executar(enviar)}>
+            <Button disabled={pendente || semAprovadores} onClick={() => executar((i) => enviar(i, { whatsapp: porWhatsapp }))}>
               {pendente ? <Loader2 className="animate-spin" /> : <Send />}
               {pendente ? "Enviando…" : jaEnviada ? "Reenviar" : "Enviar"}
             </Button>

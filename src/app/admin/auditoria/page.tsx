@@ -29,6 +29,7 @@ const ENTIDADE: Record<EntidadeAuditoria, string> = {
   relatorio: "Relatório",
   configuracao: "Configuração",
   visita: "Visita",
+  painel: "Painel do Superset",
 };
 
 const ENTIDADES = Object.keys(ENTIDADE) as EntidadeAuditoria[];

@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { Mudancas } from "@/components/relatorio/mudancas";
 import { ChamadosSuporte } from "@/components/relatorio/chamados-suporte";
+import { lerResponderPara } from "@/lib/repo/configuracoes";
 import { AssinaturaSidim, LogoSidim } from "@/components/relatorio/marca-sidim";
 import { CronogramaRelatorio } from "@/components/cronograma/cronograma-relatorio";
 import { Decisao } from "./decisao";
@@ -61,7 +62,7 @@ function LinkInvalido() {
 
 async function Conteudo({ params, searchParams }: Pick<PageProps<"/aprovacao/[token]">, "params" | "searchParams">) {
   const [{ token }, sp] = await Promise.all([params, searchParams]);
-  const acesso = await buscarPorLink(token);
+  const [acesso, responderPara] = await Promise.all([buscarPorLink(token), lerResponderPara()]);
   if (!acesso?.versao.conteudo) return <LinkInvalido />;
 
   const { link, relatorio, versao, ultimaVersao, podeDecidir } = acesso;
@@ -219,7 +220,7 @@ async function Conteudo({ params, searchParams }: Pick<PageProps<"/aprovacao/[to
         ))}
       </section>
       <AssinaturaSidim />
-      <p className="pb-6 text-center text-xs text-muted-foreground">Os CPFs dos participantes aparecem mascarados. Dúvidas? Responda ao e-mail da SIDIM.</p>
+      <p className="pb-6 text-center text-xs text-muted-foreground">Os CPFs dos participantes aparecem mascarados.{responderPara ? " Dúvidas? Responda ao e-mail da SIDIM." : ""}</p>
     </div>
   );
 }

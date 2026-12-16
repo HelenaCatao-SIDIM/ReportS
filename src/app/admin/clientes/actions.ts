@@ -9,6 +9,8 @@ import { cnpjValido, normalizar, soDigitos } from "@/lib/format";
 import * as repo from "@/lib/repo/clientes";
 import { listarSistemas } from "@/lib/repo/sistemas";
 import { mudancasDe, registrarAuditoria } from "@/lib/repo/auditoria";
+import { embedEmUso, embedsDoCliente, listarPaineis, salvarEmbedsDoCliente } from "@/lib/repo/paineis";
+import { embedIdValido } from "@/lib/superset";
 
 // ---------- Cliente ----------
 
@@ -17,7 +19,9 @@ const MAX_NOMES_FORTICS = 10;
 
 export interface ClienteFormState {
   erros?: Partial<Record<"nome" | "cnpj" | "sistemas" | "nomesFortics", string>>;
-  valores?: { nome: string; cnpj: string; ativo: boolean; nomesFortics: string[]; sistemas: string[] };
+  /** Erro do id de embed de cada tipo de painel do Superset (id do tipo → mensagem). */
+  errosPaineis?: Record<string, string>;
+  valores?: { nome: string; cnpj: string; ativo: boolean; nomesFortics: string[]; paineis: Record<string, string>; sistemas: string[] };
 }
 
 /** `nomesPadrao`: valor usado quando o campo não vem no formulário (ele só aparece com os chamados de suporte ligados). */
@@ -33,6 +37,10 @@ function lerCliente(fd: FormData, nomesPadrao: string[] = []) {
           .map((n) => n.replace(/\s+/g, " ").trim())
           .filter((n, i, todos) => n && todos.findIndex((x) => normalizar(x) === normalizar(n)) === i)
       : nomesPadrao,
+    // Id de embed do painel do cliente, por tipo de painel do Superset (campos `painel:<id>`; só vêm com o Superset configurado).
+    paineis: Object.fromEntries(
+      [...fd.keys()].filter((k) => k.startsWith("painel:")).map((k) => [k.slice("painel:".length), String(fd.get(k) ?? "").trim().toLowerCase()]),
+    ),
     sistemas: [...new Set(fd.getAll("sistemas").map(String))],
   };
 }
@@ -53,6 +61,39 @@ async function validarCliente(d: ReturnType<typeof lerCliente>, opcoes: { id?: s
   const ativos = new Set((await listarSistemas()).map((s) => s.codigo));
   if (d.sistemas.some((codigo) => !ativos.has(codigo))) erros.sistemas = "Escolha apenas sistemas da lista.";
   return erros;
+}
+
+/**
+ * Ids de embed dos painéis do Superset informados no cadastro: só tipos de painel que existem; cada id no formato do Superset e de um
+ * cliente só (o mesmo id em dois clientes abriria o painel de um no do outro).
+ */
+async function validarPaineis(clienteId: string, informados: Record<string, string>) {
+  const errosPaineis: Record<string, string> = {};
+  const tipos = new Map((await listarPaineis()).map((p) => [p.id, p.nome]));
+  const paineis = Object.fromEntries(Object.entries(informados).filter(([painelId]) => tipos.has(painelId)));
+  const preenchidos = Object.entries(paineis).filter(([, embedId]) => embedId);
+
+  for (const [painelId, embedId] of preenchidos) {
+    if (!embedIdValido(embedId)) errosPaineis[painelId] = "Cole o id que aparece em “Embed dashboard” no Superset (formato 8-4-4-4-12, com hífens).";
+    else if (preenchidos.some(([outro, e]) => outro !== painelId && e === embedId)) errosPaineis[painelId] = "O mesmo id está em dois painéis deste cliente.";
+  }
+  const validos = preenchidos.filter(([painelId]) => !errosPaineis[painelId]).map(([, embedId]) => embedId);
+  const emUso = await embedEmUso(validos, clienteId);
+  if (emUso.length) {
+    const clientes = new Map((await repo.listarClientes()).map((c) => [c.id, c.nome]));
+    for (const [painelId, embedId] of preenchidos) {
+      const outro = emUso.find((u) => u.embedId === embedId);
+      if (outro) errosPaineis[painelId] = `Este id já é o painel ${tipos.get(outro.painelId) ?? ""} de ${clientes.get(outro.clienteId) ?? "outro cliente"}.`;
+    }
+  }
+
+  const antes = Object.keys(paineis).length ? await embedsDoCliente(clienteId) : {};
+  const mudancasPaineis = Object.entries(paineis).map(([painelId, embedId]) => ({
+    campo: `Painel do Superset: ${tipos.get(painelId)}`,
+    antes: antes[painelId] ?? "",
+    depois: embedId,
+  }));
+  return { paineis, errosPaineis, mudancasPaineis };
 }
 
 export async function criarCliente(_: ClienteFormState, fd: FormData): Promise<ClienteFormState> {
@@ -86,10 +127,13 @@ export async function editarCliente(id: string, _: ClienteFormState, fd: FormDat
   const erros = await validarCliente(d, { id, exigirSistema: false, cnpjPendente: atual.origem === "sinc" });
   const jaTem = new Set((await repo.listarSistemasDoCliente(id)).map((x) => x.sistema));
   if (d.sistemas.some((codigo) => jaTem.has(codigo))) erros.sistemas = "O cliente já tem um destes sistemas.";
-  if (Object.keys(erros).length) return { erros, valores: d };
+  const { paineis, errosPaineis, mudancasPaineis } = await validarPaineis(id, d.paineis);
+  if (Object.keys(erros).length || Object.keys(errosPaineis).length) return { erros, errosPaineis, valores: d };
 
+  // Plataforma primeiro, depois o banco do ReportS (os painéis do Superset): se o segundo falhar, basta salvar de novo.
   await repo.atualizarCliente(id, { nome: d.nome, cnpj: d.cnpj, ativo: d.ativo, nomesFortics: d.nomesFortics });
   for (const codigo of d.sistemas) await repo.adicionarSistemaAoCliente(id, codigo);
+  await salvarEmbedsDoCliente(id, paineis);
   await registrarAuditoria({
     autor: usuario, entidade: "cliente", entidadeId: id, rotulo: d.nome, acao: "editar",
     mudancas: mudancasDe([
@@ -97,10 +141,12 @@ export async function editarCliente(id: string, _: ClienteFormState, fd: FormDat
       { campo: "CNPJ", antes: atual.cnpj, depois: d.cnpj },
       { campo: "Ativo", antes: atual.ativo, depois: d.ativo },
       { campo: "Nomes no SINC (qtde)", antes: atual.nomesFortics.length, depois: d.nomesFortics.length },
+      ...mudancasPaineis,
       ...(d.sistemas.length ? [{ campo: "Sistemas adicionados (qtde)", antes: 0, depois: d.sistemas.length }] : []),
     ]),
   });
   revalidatePath("/admin/clientes");
+  revalidatePath("/admin/paineis");
   redirect(`/admin/clientes/${id}?ok=salvo`);
 }
 

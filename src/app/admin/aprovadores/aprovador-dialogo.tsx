@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { AlertCircle, Loader2, Plus } from "lucide-react";
 import type { Aprovador } from "@/lib/types";
+import { formatarTelefone } from "@/lib/format";
 import { salvarAprovador, type AprovadorFormState } from "./actions";
 import { Campo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ function AprovadorForm({ aprovador, onSalvo }: { aprovador?: Aprovador; onSalvo:
   const [state, action, pending] = useActionState<AprovadorFormState, FormData>(salvarAprovador.bind(null, aprovador?.id ?? null), {});
   const e = state.erros ?? {};
   const v = state.valores ?? aprovador;
+  const [telefone, setTelefone] = useState(formatarTelefone(v?.telefone ?? ""));
 
   useEffect(() => {
     if (state.ok) onSalvo();
@@ -35,6 +37,18 @@ function AprovadorForm({ aprovador, onSalvo }: { aprovador?: Aprovador; onSalvo:
       </Campo>
       <Campo id="a-email" label="E-mail" erro={e.email} dica="Para onde vai o link de aprovação. Não pode se repetir no cadastro.">
         <Input id="a-email" name="email" type="email" defaultValue={v?.email} placeholder="email@cliente.com.br" className="h-9" aria-invalid={!!e.email} />
+      </Campo>
+      <Campo id="a-telefone" label="Celular (opcional)" erro={e.telefone} dica="Com ele, o relatório e o link de aprovação vão também pelo WhatsApp.">
+        <Input
+          id="a-telefone"
+          name="telefone"
+          inputMode="tel"
+          value={telefone}
+          onChange={(ev) => setTelefone(formatarTelefone(ev.target.value))}
+          placeholder="(31) 99999-9999"
+          className="h-9"
+          aria-invalid={!!e.telefone}
+        />
       </Campo>
       <DialogFooter>
         <Button type="submit" disabled={pending}>

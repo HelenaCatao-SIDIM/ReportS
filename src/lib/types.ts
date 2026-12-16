@@ -33,6 +33,8 @@ export interface Aprovador {
   cargo: string;
   /** Único no cadastro (minúsculas). */
   email: string;
+  /** Só dígitos, com DDD (10 ou 11). Opcional: quem tem recebe o relatório também pelo WhatsApp. */
+  telefone: string | null;
   ativo: boolean;
 }
 
@@ -249,10 +251,29 @@ export interface MudancaCampo {
   depois: string;
 }
 
+/**
+ * Tipo de painel do Superset embutido na Administração (ex.: Evidências, Consultas). Cada cliente tem o próprio painel de cada
+ * tipo no Superset; o id de embed é do painel do cliente (ver PainelDoCliente).
+ */
+export interface PainelSuperset {
+  id: string;
+  nome: string;
+  ativo: boolean;
+  /** Quantos clientes têm o painel deste tipo cadastrado. */
+  clientes: number;
+}
+
+/** O painel de um cliente: o id do "Embed dashboard" no Superset (um UUID, não o número do painel). */
+export interface PainelDoCliente {
+  painelId: string;
+  clienteId: string;
+  embedId: string;
+}
+
 /** Tipos de coisa que a auditoria acompanha. */
 export type EntidadeAuditoria =
   | "cliente" | "estabelecimento" | "contrato" | "aprovador" | "tema" | "equipe"
-  | "participante" | "cronograma" | "relatorio" | "configuracao" | "visita";
+  | "participante" | "cronograma" | "relatorio" | "configuracao" | "visita" | "painel";
 
 /** Verbos registrados na auditoria. */
 export type AcaoAuditoria =
@@ -533,6 +554,8 @@ export interface TokenAprovacao {
   token: string;
   relatorioId: string;
   versao: number;
+  /** Aprovador do cadastro (null em links antigos, de antes do cadastro próprio). */
+  aprovadorId: string | null;
   aprovadorNome: string;
   aprovadorCargo: string;
   aprovadorEmail: string;

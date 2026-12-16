@@ -24,13 +24,14 @@ As regras com código `RN-PL-xx` são da Plataforma SIDIM e estão na Especifica
 | Permissão | O que libera |
 |---|---|
 | `reports.tecnico` | App do Técnico: check-in, visita, presenças, check-out e o próprio histórico |
-| `reports.clientes.cadastrar` | Criar cliente à mão; editar nome, CNPJ e nomes no Fortics; estabelecimentos |
+| `reports.clientes.cadastrar` | Criar cliente à mão; editar nome, CNPJ, nomes no Fortics e os painéis do Superset do cliente; estabelecimentos |
 | `reports.contratos.gerenciar` | Contratos, tipo de comprovação, exigência de CPF e aprovadores; cadastro do cronograma de implantação |
 | `reports.temas.gerenciar` | Temas das visitas e equipes com os temas mínimos |
 | `reports.participantes.gerenciar` | Ver e editar participantes (CPF, CBO) e criar provisórios fora de uma visita |
 | `reports.participantes.revisar` | Reservada para a junção de participantes (Fase 5); ainda sem tela |
 | `reports.visitas.gerenciar` | Ver todas as visitas, a auditoria e o cronograma de implantação; corrigir, encerrar, cancelar e excluir |
-| `reports.relatorios.gerenciar` | Criar rascunho, emitir, reenviar e acompanhar relatórios, e a Caixa de saída de e-mails |
+| `reports.relatorios.gerenciar` | Criar rascunho, emitir, reenviar e acompanhar relatórios, a Caixa de saída de e-mails e as Configurações (n8n e tipos de painel do Superset) |
+| `reports.paineis.ver` | Tela Painéis: os painéis do Superset de cada cliente, ao vivo |
 
 - O papel **Administrador** é protegido: tem todas as permissões ativas, inclusive as que forem criadas depois (RN-PL-63).
 - Qualquer permissão do ReportS além de `reports.tecnico` dá acesso à **Administração**, que mostra só as telas permitidas. Quem tem as duas áreas escolhe em `/inicio` ("Para onde você quer ir?"); quem tem uma vai direto. Quem tenta abrir uma tela sem permissão volta a `/inicio` (ou ao início da Administração, com aviso).
@@ -49,6 +50,7 @@ Onde: `src/proxy.ts`, `src/lib/dal.ts`, `src/lib/session.ts`, `src/lib/permissoe
 - Nome com pelo menos 2 caracteres; **CNPJ válido** (dígitos verificadores) e **único**. Um cliente que veio do SINC pode seguir sem CNPJ até alguém informá-lo (RN-PL-11).
 - Cliente ligado ao ClickUp tem o **nome travado**: o campo é só de leitura e o nome enviado é ignorado (RN-PL-12).
 - Cliente criado à mão precisa de **pelo menos um sistema**, da lista de sistemas ativos da plataforma; depois dá para acrescentar outros, sem repetir um que o cliente já tem.
+- **Painéis do Superset** do cliente (só com a conexão com o Superset configurada): ver [Painéis do Superset](#painéis-do-superset-reportspaineisver).
 - **Nomes no Fortics**: um por linha, no máximo 10, até 120 caracteres cada, sem repetir (sem diferenciar acento e maiúsculas). O campo só aparece com os chamados de suporte ligados.
 - Cliente **inativo** não aparece no check-in.
 
@@ -59,7 +61,7 @@ Onde: `src/app/admin/clientes/actions.ts`, `src/lib/repo/clientes.ts`.
 - Há **um contrato por sistema do cliente**. Ele tem: o **texto do contrato** (obrigatório; aparece na capa do relatório), o **nível de comprovação** da presença, se **exige CPF** dos participantes o **tipo do relatório de atendimentos do suporte** (sintético, o padrão, ou analítico; ver "Chamados de suporte") e se está **ativo** (nasce ativo; a caixa só existe na edição).
 - Nível de comprovação (o contrato marca **uma só**; a visita exige assinatura **ou** login, nunca os dois): **Nominal** — a lista de presença tem só os dados das pessoas; **Assinada** — cada pessoa assina no celular do técnico; **Login** — cada pessoa confirma entrando com o próprio login do Saúde, sem assinatura. Assinatura e login valem **só em visitas presenciais** (veja [Lista de presença](#lista-de-presença)). **Login** só pode ser escolhido onde o sistema do cliente tem login do participante (hoje, o **Saúde**); nos demais sistemas, só Nominal ou Assinada.
 - Pelo menos **um aprovador ativo** por contrato: marcado na lista do cadastro de aprovadores ou cadastrado ali mesmo.
-- **Aprovadores** têm um cadastro único: nome obrigatório e **e-mail válido e único** no cadastro; cargo opcional.
+- **Aprovadores** têm um cadastro único: nome obrigatório e **e-mail válido e único** no cadastro; cargo opcional; **celular opcional** (com DDD), para receber o relatório também pelo WhatsApp.
 - Só contrato **ativo** aparece no check-in e na criação de relatório.
 
 Onde: `src/app/admin/clientes/contrato-actions.ts`, `src/app/admin/aprovadores/actions.ts`, `src/lib/repo/contratos.ts`, `src/lib/repo/aprovadores.ts`.
@@ -318,12 +320,14 @@ Como funciona:
 
 ### Emissão, prévia e envio
 
-**Emitir** e **enviar por e-mail** são ações separadas.
+**Emitir** e **enviar** são ações separadas.
 
 - **Emitir** gera o PDF e registra uma **versão** (v1, v2, …) com o conteúdo **congelado**: o PDF e a página do aprovador mostram exatamente o que foi emitido. **Não envia e-mail.** O status passa a **Emitido**. Não exige aprovador nem CNPJ (CNPJ pendente sai como "—" no PDF). Exige visitas **ou** chamados no período (ver "Período sem visitas"). Os chamados e o cronograma são buscados de novo na emissão.
 - **Nova versão a qualquer momento:** enquanto o relatório não é aprovado, dá para **Atualizar** (visitas e chamados, de novo) e **Emitir** a versão seguinte (v2, v3…), tenha ou não sido enviada. A tela mostra os dados de agora e "o que mudou desde a última versão"; as versões antigas ficam no histórico, com o PDF de cada uma. Emitir uma versão nova invalida os links de aprovação da anterior. Depois da **aprovação** o relatório e as visitas ficam travados.
 - **Baixar prévia:** um PDF dos dados de agora, marcado "PRÉVIA" na capa e no nome do arquivo, **sem registrar versão** e sem enviar nada.
-- **Enviar por e-mail** (só com uma versão emitida): manda a **última versão** a cada aprovador ativo do contrato, com o **link pessoal** ("Ver relatório"). O PDF vai **anexo até 8 MB**; acima disso, só o link. O status passa a **Enviado**. **Reenviar** manda de novo e **mantém os links que ainda valem**. Sem aprovador ativo no contrato, o envio fica desabilitado: baixe o PDF e envie por fora.
+- **Enviar** (só com uma versão emitida): manda a **última versão** por e-mail a cada aprovador ativo do contrato, com o **link pessoal** ("Ver relatório"). O PDF vai **anexo até 8 MB**; acima disso, só o link. O status passa a **Enviado**. **Reenviar** manda de novo e **mantém os links que ainda valem**. Sem aprovador ativo no contrato, o envio fica desabilitado: baixe o PDF e envie por fora.
+- **WhatsApp, complementar ao e-mail:** na janela de envio, a opção "Enviar também pelo WhatsApp" vem **marcada** e vale para os aprovadores que têm **celular** no cadastro. Cada um recebe uma mensagem com o **mesmo link pessoal** do e-mail (aprovar por ela vale igual) e, logo depois, o **PDF** (até 15 MB). Quem não tem celular recebe só o e-mail. Falha no WhatsApp não desfaz o envio por e-mail.
+- **A equipe da SIDIM é avisada** a cada envio (ver "Avisos à equipe").
 - **Nome do PDF** (download, anexo do e-mail e título do documento): `Relatório Analítico - Cliente - Sistema - 01-10-2026 a 31-10-2026 - v1.pdf` (tipo do relatório de atendimentos, cliente, sistema, período de vigência e versão; a prévia leva "PRÉVIA - " na frente). O assunto do e-mail é o mesmo nome.
 - O **PDF** traz os CPFs mascarados. Fotos e assinaturas entram no PDF quando são PNG ou JPEG; WebP fica de fora.
 - **Todo e-mail fica registrado no banco** e aparece em Administração → Caixa de saída (os 300 mais recentes). O envio real é pelo SMTP da SIDIM e só liga com `EMAIL_REAL` e `SMTP_HOST`; enquanto `EMAIL_REDIRECIONAR_PARA` estiver definida, todo e-mail vai para esse endereço (trava de teste).
@@ -338,7 +342,19 @@ Como funciona:
 - A partir da v2, a página do aprovador mostra **o que mudou** em relação à versão anterior.
 - Um link já decidido ou de versão substituída continua abrindo **só para consulta**.
 - Pelo link, o aprovador só baixa os arquivos que fazem parte da versão daquele link (PDF, fotos e assinaturas).
-- A Administração não recebe e-mail: acompanha pelo status no sistema.
+- A **equipe da SIDIM é avisada** da decisão (ver "Avisos à equipe"); a Administração também acompanha pelo status no sistema.
+
+### Avisos à equipe, cópia interna e respostas dos clientes
+
+Configurados em Administração → Configurações (`reports.relatorios.gerenciar`).
+
+- **Cópia interna:** os e-mails cadastrados (até 10; por exemplo, administrativo, financeiro e gestor) recebem **um e-mail próprio** quando o relatório é **enviado** (com o PDF e a lista de para quem foi) e quando o cliente **aprova** ou **pede ajuste** (com o motivo). O e-mail leva o botão para o relatório na Administração. **Nunca vai em cópia (CC) do e-mail do cliente**: esse leva o link pessoal de aprovação, e quem estivesse em cópia conseguiria aprovar no lugar do cliente.
+- **Avisos no WhatsApp:** os destinos cadastrados (até 10; celulares com DDD ou grupos, escolhidos pelo nome na lista de grupos da instância) recebem uma mensagem nos mesmos três momentos: relatório **enviado** ao cliente, **aprovado** (por quem e quando) e **ajuste pedido** (por quem, quando e o motivo), com o link do relatório na Administração. "Enviar teste" confere a conexão e manda uma mensagem a cada destino salvo.
+- **Respostas dos clientes:** com um endereço em "Respostas dos clientes vão para", os e-mails do ReportS saem com esse endereço como "responder para" (o remetente não muda) e a página do aprovador diz "Dúvidas? Responda ao e-mail da SIDIM". Sem o endereço, a resposta vai para o remetente, e a página não convida a responder.
+- **WhatsApp pela Evolution API:** endereço, instância e chave ficam no `.env.local` do servidor (`EVOLUTION_*`; a chave nunca vai para o navegador nem para o banco). Sem eles, as mensagens ficam só registradas ("simulado"). Com `WHATSAPP_REDIRECIONAR_PARA` (trava de teste), toda mensagem vai para esse número, com o destino original no início.
+- **Toda mensagem de WhatsApp fica registrada** e aparece em Administração → Caixa de saída → WhatsApp (as 300 mais recentes), com a situação (enviada, simulada ou falhou, com o motivo). Uma falha nunca desfaz o envio nem a decisão.
+
+Onde: `src/lib/avisos-relatorio.ts`, `src/lib/whatsapp.ts`, `src/lib/evolution.ts`, `src/app/admin/configuracoes/mensagens-actions.ts`.
 
 > Uma visita de relatório **Enviado** ainda pode ser corrigida pela Administração, mas a versão enviada não muda. A correção só aparece na próxima versão, que só pode ser emitida depois de um pedido de ajuste.
 
@@ -389,6 +405,35 @@ Limites desta versão: visita **antes** da criação do item também o cumpre; c
 
 Onde: `src/lib/cronograma.ts` (regras), `src/lib/repo/cronograma.ts`, `src/lib/importar-cronograma.ts` e `src/lib/repo/importar-cronograma.ts` (importação), `src/app/admin/cronograma/importar/` (a revisão em etapas é `revisao-etapas.tsx`), `src/app/admin/cronograma/`, `src/components/cronograma/`, `src/app/tecnico/page.tsx`, `src/lib/emissao.tsx`. Migrações: `prisma/reports/migrations/*_cronograma` e `*_cronograma_equipes`.
 
+## Painéis do Superset (`reports.paineis.ver`)
+
+Painéis do Superset (evidências, consultas…) abertos dentro do ReportS, na tela **Painéis**, ao vivo. O Superset fica em outro servidor;
+o passo a passo da configuração está em `docs/superset.md`.
+
+- **Conexão:** endereço, usuário de serviço e senha do Superset ficam no `.env.local` do servidor (`SUPERSET_URL`, `SUPERSET_USUARIO`,
+  `SUPERSET_SENHA`). Sem eles, as telas avisam o que falta e nada mais muda. Em produção o endereço precisa ser `https://` (`http://` só no
+  próprio computador).
+- **Um painel por cliente:** cada cliente tem o próprio painel de cada tipo no Superset (o banco de cada cliente é separado). Não há filtro
+  por coluna: o ReportS abre o painel daquele cliente.
+- **Tipos de painel** (Configurações, `reports.relatorios.gerenciar`): só o nome (2 a 60 caracteres, sem repetir, sem acento e sem caixa),
+  ex.: Evidências, Consultas. Não há exclusão: o tipo é **inativado** e some da tela Painéis (os ids dos clientes ficam guardados). A tabela
+  mostra quantos clientes têm cada tipo. Toda alteração vai para a auditoria ("Painel do Superset").
+- **Painéis do cliente** (Clientes → Editar, `reports.clientes.cadastrar`; a seção só aparece com a conexão configurada e algum tipo ativo):
+  um campo por tipo ativo com o **id de embed** (o UUID do "Embed dashboard" do Superset; maiúsculas viram minúsculas). Vazio apaga. O mesmo
+  id não pode estar em dois tipos do mesmo cliente nem em **outro cliente** (o banco também recusa), para nunca abrir o painel de um cliente
+  no de outro. A troca de cada id vai para a auditoria do cliente.
+- **Acesso de convidado:** o servidor do ReportS pega no cadastro o id do painel do cliente (nunca do navegador) e pede ao Superset um acesso
+  de convidado só para esse painel. Cliente sem o painel daquele tipo: o pedido é recusado (409) e a tela avisa.
+- **Testar conexão** (Configurações) entra no Superset e confere, quatro por vez, se o painel de cada cliente (dos tipos ativos) pode ser
+  embutido, com um filtro que não traz dado; mostra só os que têm problema, com o tipo e o nome do cliente.
+- O acesso de convidado vale **5 minutos** (configuração do Superset) e é renovado sozinho enquanto a tela está aberta; cada pedido confere a
+  sessão e a permissão `reports.paineis.ver` de novo. O usuário e a senha do Superset nunca chegam ao navegador.
+- A tela mostra todos os clientes (os que ainda não têm painel aparecem marcados "sem painéis") e, do cliente escolhido, os tipos ativos que
+  ele tem, em ordem alfabética.
+
+Onde: `src/lib/superset.ts`, `src/lib/repo/paineis.ts`, `src/app/admin/paineis/`, `src/app/admin/configuracoes/paineis-actions.ts`,
+`src/app/admin/clientes/actions.ts`.
+
 ## Datas e horas
 
 - O sistema guarda tudo em UTC (ISO) e exibe no **horário de Brasília** (−03:00 fixo; não há horário de verão desde 2019).
@@ -399,11 +444,12 @@ Onde: `src/lib/datas.ts`.
 ## Fotos e arquivos
 
 - O celular comprime cada foto antes de enviar: lado maior de até 1.600 px e cerca de 500 KB em JPEG.
+- **No Android, a foto é tirada dentro do próprio ReportS** (01/12/2026): no check-in, na entrada de uma visita conjunta e no botão "Câmera" das fotos extras, a câmera abre na própria tela, e o navegador pede a permissão de câmera uma vez. Assim o sistema não fecha o navegador enquanto a foto é tirada (o que fazia a foto se perder). Se a câmera não abrir ou a permissão for negada, o botão **"Câmera do celular"** usa o aplicativo de câmera, como antes. A câmera da tela não tem flash. No iPhone e no computador nada muda; o print da tela e a galeria também não.
 - O servidor aceita JPEG, PNG e WebP com até **1,5 MB** por arquivo. Cada envio de formulário tem limite de 4 MB.
 - Fotos, assinaturas e PDFs ficam no **disco do servidor** (`ARQUIVOS_DIR`, por ano e mês, fora da pasta pública); o banco guarda tipo, tamanho e caminho. O arquivo é gravado primeiro com um nome temporário.
 - Os arquivos do sistema (`/arquivos/<id>`) só abrem para quem está **logado**; o aprovador vê as fotos pelo link da versão.
 
-Onde: `src/lib/imagem.ts`, `src/lib/repo/arquivos.ts`, `src/app/arquivos/[id]/route.ts`, `next.config.ts`.
+Onde: `src/lib/imagem.ts`, `src/lib/camera.ts`, `src/components/tecnico/camera-na-pagina.tsx`, `src/lib/repo/arquivos.ts`, `src/app/arquivos/[id]/route.ts`, `next.config.ts`.
 
 ## Ainda não implementado
 
@@ -413,3 +459,4 @@ Onde: `src/lib/imagem.ts`, `src/lib/repo/arquivos.ts`, `src/app/arquivos/[id]/ro
 - Temas mínimos por pessoa: a visita não mostra quem já recebeu cada tema, e o participante não tem equipe. Um relatório de temas mínimos ainda não treinados, por cliente e equipe, está em análise.
 - Contrato e relatório quando o cliente tem dois tenants do mesmo sistema (QA-043 do SINC, decidida: pode): hoje cada contrato mostra o mesmo número de chamados do cliente naquele sistema.
 - Envio real de e-mail depende das credenciais do SMTP da SIDIM e do SPF/DKIM do remetente; os chamados de suporte dependem do fluxo do n8n.
+- Painéis do Superset no relatório: hoje eles só aparecem ao vivo na tela Painéis; a imagem do painel do mês ainda não entra no PDF nem na página do aprovador.

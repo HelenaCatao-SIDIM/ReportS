@@ -6,6 +6,7 @@ import { enviarEmail } from "@/lib/email";
 import { formatarDataCurta } from "@/lib/visitas";
 import { buscarCliente } from "@/lib/repo/clientes";
 import { registrarDecisao } from "@/lib/repo/relatorios";
+import { avisarDecisao } from "@/lib/avisos-relatorio";
 
 /** Escapa texto digitado antes de entrar no HTML do e-mail. */
 const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
@@ -19,7 +20,7 @@ async function decidir(token: string, tipo: "aprovado" | "ajuste", motivo: strin
   const r = await registrarDecisao(token, tipo, motivo);
   if (!r.ok) return { erro: r.erro };
 
-  // Avisa os demais aprovadores do cliente (a administração acompanha pelo status no sistema).
+  // Avisa os demais aprovadores do cliente e a equipe da SIDIM (cópia interna por e-mail e aviso no WhatsApp).
   const { link, relatorio, versao } = r.acesso;
   const cliente = await buscarCliente(relatorio.clienteId);
   const sistema = versao.conteudo?.sistema.nome ?? "";
@@ -40,6 +41,11 @@ async function decidir(token: string, tipo: "aprovado" | "ajuste", motivo: strin
       relatorioId: relatorio.id,
     });
   }
+
+  await avisarDecisao(
+    { relatorioId: relatorio.id, cliente: cliente?.nome ?? "—", sistema, periodo, versao: versao.numero },
+    { tipo, aprovadorNome: link.aprovadorNome, motivo, em: versao.decisao?.em ?? new Date().toISOString() },
+  );
 
   revalidatePath(`/aprovacao/${token}`);
   revalidatePath("/admin/relatorios", "layout");

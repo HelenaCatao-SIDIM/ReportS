@@ -8,7 +8,7 @@ import type { Aprovador } from "@/lib/types";
  * aprovar para vários contratos. Sem login.
  */
 
-const SELECAO = { id: true, nome: true, cargo: true, email: true, ativo: true } as const;
+const SELECAO = { id: true, nome: true, cargo: true, email: true, telefone: true, ativo: true } as const;
 
 const porNome = (a: Aprovador, b: Aprovador) => a.nome.localeCompare(b.nome, "pt-BR");
 
@@ -33,7 +33,8 @@ export async function buscarAprovadorPorEmail(email: string): Promise<Aprovador 
   return reports.aprovador.findUnique({ where: { email: email.trim().toLowerCase() }, select: SELECAO });
 }
 
-export type DadosAprovador = Pick<Aprovador, "nome" | "cargo" | "email">;
+/** `telefone` ausente = não muda (o cadastro rápido no contrato não pede telefone). */
+export type DadosAprovador = Pick<Aprovador, "nome" | "cargo" | "email"> & { telefone?: string | null };
 
 export async function criarAprovador(d: DadosAprovador): Promise<Aprovador> {
   return reports.aprovador.create({ data: { ...d, email: d.email.trim().toLowerCase(), id: crypto.randomUUID() }, select: SELECAO });

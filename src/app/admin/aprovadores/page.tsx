@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { listarAprovadores } from "@/lib/repo/aprovadores";
 import { listarContratos } from "@/lib/repo/contratos";
+import { formatarTelefone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/shell/placeholder";
 import { BotaoAtivo } from "@/components/form/botao-ativo";
@@ -76,6 +77,7 @@ async function Conteudo({ searchParams }: Pick<PageProps<"/admin/aprovadores">, 
                       <div className="text-xs text-muted-foreground">
                         {a.cargo ? `${a.cargo} · ` : ""}
                         {a.email}
+                        {a.telefone ? ` · ${formatarTelefone(a.telefone)}` : ""}
                       </div>
                     </TableCell>
                     <TableCell>
