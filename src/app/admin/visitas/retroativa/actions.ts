@@ -15,7 +15,7 @@ import { listarTemas } from "@/lib/repo/temas";
 import { listarComPermissao } from "@/lib/repo/usuarios";
 import { buscarParticipante, listarParticipantes } from "@/lib/repo/participantes";
 import { salvarImagem } from "@/lib/repo/arquivos";
-import { lancarVisitaRetroativa, tecnicoOcupadoNoHorario } from "@/lib/repo/visitas";
+import { lancarVisitaRetroativa } from "@/lib/repo/visitas";
 import { registrarAuditoria } from "@/lib/repo/auditoria";
 import type { Foto, PresencaVisita } from "@/lib/types";
 
@@ -86,8 +86,8 @@ export async function lancarRetroativa(_: RetroativaState, fd: FormData): Promis
   else if (!saida) erros.saida = "Informe a hora de saída.";
   else if (saida <= entrada) erros.saida = "A saída precisa ser depois da entrada.";
   else if (new Date(saida).getTime() > Date.now()) erros.saida = "A visita precisa já ter acontecido: a saída não pode estar no futuro.";
-  else if (tecnicos.some((t) => t.id === tecnicoId) && (await tecnicoOcupadoNoHorario(tecnicoId, entrada, saida)))
-    erros.entrada = "O técnico já tem outra visita nesse horário.";
+  // Sobreposição de horário com outra visita do técnico NÃO barra o lançamento retroativo: a Administração pode
+  // registrar uma visita esquecida mesmo que haja outra (ex.: um check-in que ficou aberto por perda de conexão).
 
   // Equipes: as mesmas regras do check-in (implantação e treinamentos; obrigatórias quando há equipe ativa).
   let equipeIds: string[] = [];
